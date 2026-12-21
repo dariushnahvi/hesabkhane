@@ -41,6 +41,7 @@ import ir.hesabkhane.app.data.BackupCrypto
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.installmentPaidAmount
 import ir.hesabkhane.app.data.LocalFinanceStore
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MarketRatesRepository
@@ -106,11 +107,12 @@ fun HesabKhaneApp() {
 
     val income = entries.filter { it.isIncome }.sumOf { it.amount }
     val expense = entries.filterNot { it.isIncome }.sumOf { it.amount }
-    val balance = income - expense
     val accountsById = accounts.associateBy { it.id }
     val accountBalances = accounts.associate { account ->
         account.id to calculateAccountBalance(account, entries, transfers)
     }
+    // Include opening balances and transfers in the headline total.
+    val balance = accountBalances.values.sum()
 
     fun reloadAllData() {
         entries.clear()
@@ -194,7 +196,12 @@ fun HesabKhaneApp() {
     fun markInstallmentPaid(plan: InstallmentPlan) {
         val index = installments.indexOfFirst { it.id == plan.id }
         if (index < 0) return
-        val paymentAmount = (plan.totalAmount - plan.installmentAmount * plan.paidPeriods)
+        val paidSoFar = installmentPaidAmount(
+            plan.totalAmount,
+            plan.installmentAmount,
+            plan.paidPeriods
+        )
+        val paymentAmount = (plan.totalAmount - paidSoFar)
             .coerceAtLeast(0L)
             .coerceAtMost(plan.installmentAmount)
         val paymentAccount = accounts.firstOrNull { it.id == plan.accountId }

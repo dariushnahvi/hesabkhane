@@ -35,6 +35,7 @@ import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.installmentPaidAmount
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
@@ -317,8 +318,11 @@ fun InstallmentsScreen(
         if (plans.isEmpty()) item { EmptyCard("قسط یا بدهی ثبت نشده", "خریدهای اقساطی و سررسیدهایشان را اینجا مدیریت کن.") }
         else items(plans, key = { it.id }) { plan ->
             val remainingCount = (plan.totalPeriods - plan.paidPeriods).coerceAtLeast(0)
-            val remainingAmount = if (remainingCount == 0) 0L
-                else (plan.totalAmount - plan.installmentAmount * plan.paidPeriods).coerceAtLeast(0L)
+            val remainingAmount = (plan.totalAmount - installmentPaidAmount(
+                plan.totalAmount,
+                plan.installmentAmount,
+                plan.paidPeriods
+            )).coerceAtLeast(0L)
             val overdue = remainingCount > 0 && plan.nextDueAt < System.currentTimeMillis()
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

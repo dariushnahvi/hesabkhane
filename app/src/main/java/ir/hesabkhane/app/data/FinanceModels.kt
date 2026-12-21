@@ -47,6 +47,13 @@ data class InstallmentPlan(
     val accountId: String = "cash-default"
 )
 
+fun installmentPaidAmount(totalAmount: Long, installmentAmount: Long, paidPeriods: Int): Long {
+    if (totalAmount <= 0L || installmentAmount <= 0L || paidPeriods <= 0) return 0L
+    val count = paidPeriods.toLong()
+    if (count > totalAmount / installmentAmount) return totalAmount
+    return installmentAmount * count
+}
+
 data class AssetItem(
     val id: String,
     val title: String,
