@@ -1,5 +1,6 @@
 package ir.hesabkhane.app.reminders
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +9,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import ir.hesabkhane.app.MainActivity
 import ir.hesabkhane.app.data.InstallmentPlan
@@ -47,6 +49,9 @@ object InstallmentReminder {
     }
 
     fun showNotification(context: Context, planId: String, title: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -90,6 +95,9 @@ class InstallmentReminderReceiver : BroadcastReceiver() {
 class RestoreInstallmentRemindersReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val optedIn = context.getSharedPreferences("hesabkhane_local", Context.MODE_PRIVATE)
+            .getBoolean("remindersEnabled", false)
+        if (!optedIn) return
         LocalFinanceStore.loadInstallments(context)
             .filter { it.paidPeriods < it.totalPeriods && it.nextDueAt > System.currentTimeMillis() }
             .forEach { InstallmentReminder.schedule(context, it) }
