@@ -14,8 +14,10 @@ object MoneyFormat {
     }
 
     fun parseToman(value: String): Long? {
-        val digits = normalizeDigits(value).filter(Char::isDigit)
-        return digits.takeIf { it.isNotEmpty() }?.toLongOrNull()
+        val normalized = normalizeDigits(value).filterNot {
+            it.isWhitespace() || it == ',' || it == '٬'
+        }
+        return normalized.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toLongOrNull()
     }
 
     fun formatToman(value: Long): String {

@@ -293,6 +293,7 @@ fun ReportsScreen(entries: List<FinanceEntry>, assets: List<AssetItem>) {
 @Composable
 fun InstallmentsScreen(
     plans: List<InstallmentPlan>,
+    accounts: List<FinanceAccount>,
     remindersEnabled: Boolean,
     onAdd: () -> Unit,
     onMarkPaid: (InstallmentPlan) -> Unit,
@@ -316,7 +317,8 @@ fun InstallmentsScreen(
         if (plans.isEmpty()) item { EmptyCard("قسط یا بدهی ثبت نشده", "خریدهای اقساطی و سررسیدهایشان را اینجا مدیریت کن.") }
         else items(plans, key = { it.id }) { plan ->
             val remainingCount = (plan.totalPeriods - plan.paidPeriods).coerceAtLeast(0)
-            val remainingAmount = (plan.totalAmount - plan.installmentAmount * plan.paidPeriods).coerceAtLeast(0L)
+            val remainingAmount = if (remainingCount == 0) 0L
+                else (plan.totalAmount - plan.installmentAmount * plan.paidPeriods).coerceAtLeast(0L)
             val overdue = remainingCount > 0 && plan.nextDueAt < System.currentTimeMillis()
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,6 +328,7 @@ fun InstallmentsScreen(
                             color = if (remainingCount == 0) AppGreen else if (overdue) AppRed else Muted, fontSize = 11.sp)
                     }
                     Text("کل: ${MoneyFormat.formatToman(plan.totalAmount)} تومان", fontSize = 12.sp)
+                    Text("حساب پرداخت: ${accounts.firstOrNull { it.id == plan.accountId }?.name ?: "حساب نامشخص"}", color = Muted, fontSize = 11.sp)
                     Text("هر قسط: ${MoneyFormat.formatToman(plan.installmentAmount)} تومان", color = Muted, fontSize = 11.sp)
                     Text("پرداخت‌شده: ${plan.paidPeriods} از ${plan.totalPeriods} قسط", color = Muted, fontSize = 11.sp)
                     Text("باقی‌مانده: ${MoneyFormat.formatToman(remainingAmount)} تومان", fontWeight = FontWeight.SemiBold)

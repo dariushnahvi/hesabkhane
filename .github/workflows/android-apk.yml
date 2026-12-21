@@ -20,6 +20,12 @@ jobs:
   build:
     name: Build APK
     runs-on: ubuntu-24.04
+    env:
+      HESABKHANE_KEYSTORE_BASE64: ${{ secrets.HESABKHANE_KEYSTORE_BASE64 }}
+      HESABKHANE_RELEASE_STORE_FILE: app/signing/release.keystore
+      HESABKHANE_RELEASE_STORE_PASSWORD: ${{ secrets.HESABKHANE_STORE_PASSWORD }}
+      HESABKHANE_RELEASE_KEY_ALIAS: ${{ secrets.HESABKHANE_KEY_ALIAS }}
+      HESABKHANE_RELEASE_KEY_PASSWORD: ${{ secrets.HESABKHANE_KEY_PASSWORD }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -59,3 +65,30 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Decode private release keystore
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          mkdir -p app/signing
+          printf '%s' "$HESABKHANE_KEYSTORE_BASE64" | base64 --decode > "$HESABKHANE_RELEASE_STORE_FILE"
+
+      - name: Build signed release APK
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Verify signed release APK
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        run: test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload signed release APK
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabkhane-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary signing key
+        if: ${{ always() }}
+        run: rm -f app/signing/release.keystore

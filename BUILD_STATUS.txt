@@ -1,4 +1,4 @@
-HesabKhane 0.4.0 (versionCode 5)
+HesabKhane 0.5.0 (versionCode 6)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -17,11 +17,16 @@ Implemented:
 - Transfers between accounts with source-balance validation
 - Savings goals and contributions
 - Monthly, all-time and category expense summaries
-- Installment/debt plans and optional Android due-date reminders
+- Installment/debt plans linked to a payment account
+- Every installment payment is recorded as an expense and deducted from that account balance
+- Optional Android due-date reminders
 - Asset list with quantities and estimated values
 - Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
 - CSV export for transactions
+- AES-256-GCM at-rest encryption for local finance data with an Android Keystore key
+- Backward-compatible one-time migration of existing plaintext local data
 - Password-protected AES-256-GCM backup using PBKDF2
+- Strict Toman input parsing; decimal/sign characters are rejected rather than silently stripped
 - Persian and Arabic-Indic digit input and formatting
 - Local storage; core finance functions work offline
 
@@ -32,7 +37,8 @@ Market data:
 - Free-market readings, not official Central Bank quotes or trade guarantees.
 
 Build workflow:
-- Builds the debug APK only; no automated tests are run.
+- Builds the debug APK; no automated tests are run.
+- Builds and uploads a signed release APK only when all four private signing secrets are configured.
 - Verifies that the APK exists and is non-empty.
 - Publishes artifact hesabkhane-debug-apk for 30 days.
 - Documentation-only changes do not trigger a build.
@@ -42,10 +48,12 @@ Storage and privacy:
 - App data stored locally in SharedPreferences.
 - No app-to-cloud finance data sync.
 - Android Auto Backup disabled.
-- Local SharedPreferences data is not encrypted by the app in this version.
+- Finance records are encrypted at rest with AES-256-GCM; the key is stored in Android Keystore.
+- Existing plaintext records are migrated to encrypted storage on first access after upgrade.
 - Exported .hkb backup is encrypted with AES-256-GCM; password is required to restore.
 - CSV exports are plaintext and should be protected as sensitive documents.
 
 Release notes:
-- The APK is a debug-signed installation build for direct use and evaluation.
-- It is not signed with a private store-release key.
+- The debug APK is signed with the CI runner's temporary debug key and is for direct use/evaluation.
+- Configure the four GitHub Actions secrets (HESABKHANE_KEYSTORE_BASE64, HESABKHANE_STORE_PASSWORD, HESABKHANE_KEY_ALIAS, HESABKHANE_KEY_PASSWORD) to create a consistently signed release APK.
+- No private signing key is committed to the public repository.

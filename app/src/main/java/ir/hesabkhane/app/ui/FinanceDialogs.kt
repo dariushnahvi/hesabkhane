@@ -250,11 +250,16 @@ fun ContributionDialog(goal: SavingGoal, onDismiss: () -> Unit, onSave: (Long) -
 }
 
 @Composable
-fun InstallmentDialog(onDismiss: () -> Unit, onSave: (String, Long, Int, String) -> Unit) {
+fun InstallmentDialog(
+    accounts: List<FinanceAccount>,
+    onDismiss: () -> Unit,
+    onSave: (String, Long, Int, String, String) -> Unit
+) {
     var title by rememberSaveable { mutableStateOf("") }
     var total by rememberSaveable { mutableStateOf("") }
     var periods by rememberSaveable { mutableStateOf("۱۲") }
     var note by rememberSaveable { mutableStateOf("") }
+    var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id.orEmpty()) }
     val parsedTotal = MoneyFormat.parseToman(total)
     val parsedPeriods = MoneyFormat.normalizeDigits(periods).toIntOrNull()
     AlertDialog(
@@ -262,6 +267,7 @@ fun InstallmentDialog(onDismiss: () -> Unit, onSave: (String, Long, Int, String)
         title = { Text("ثبت خرید اقساطی یا بدهی") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccountSelector(accounts, accountId, "حساب پرداخت اقساط", { accountId = it })
                 OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
                 OutlinedTextField(
                     total, { total = it }, label = { Text("مبلغ کل به تومان") }, singleLine = true,
@@ -273,17 +279,18 @@ fun InstallmentDialog(onDismiss: () -> Unit, onSave: (String, Long, Int, String)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("یادداشت (اختیاری)") }, singleLine = true)
                 Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
+                Text("با ثبت هر پرداخت، مبلغ قسط به‌عنوان هزینه از حساب انتخاب‌شده کم می‌شود.")
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
                     if (title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
-                        parsedPeriods != null && parsedPeriods in 1..600
-                    ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim())
+                        parsedPeriods != null && parsedPeriods in 1..600 && accountId.isNotBlank()
+                    ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim(), accountId)
                 },
                 enabled = title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
-                    parsedPeriods != null && parsedPeriods in 1..600
+                    parsedPeriods != null && parsedPeriods in 1..600 && accountId.isNotBlank()
             ) { Text("ثبت اقساط") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }

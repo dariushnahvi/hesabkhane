@@ -170,9 +170,9 @@ fun HesabKhaneApp() {
         showGoalDialog = false
     }
 
-    fun addInstallment(title: String, totalAmount: Long, periods: Int, note: String) {
+    fun addInstallment(title: String, totalAmount: Long, periods: Int, note: String, accountId: String) {
         val nextDue = Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis
-        val perPayment = (totalAmount + periods - 1L) / periods
+        val perPayment = totalAmount / periods + if (totalAmount % periods == 0L) 0L else 1L
         val plan = InstallmentPlan(
             id = UUID.randomUUID().toString(),
             title = title,
@@ -181,7 +181,8 @@ fun HesabKhaneApp() {
             totalPeriods = periods,
             paidPeriods = 0,
             nextDueAt = nextDue,
-            note = note
+            note = note,
+            accountId = accountId
         )
         installments.add(0, plan)
         LocalFinanceStore.saveInstallments(context, installments)
@@ -193,6 +194,30 @@ fun HesabKhaneApp() {
     fun markInstallmentPaid(plan: InstallmentPlan) {
         val index = installments.indexOfFirst { it.id == plan.id }
         if (index < 0) return
+        val paymentAmount = (plan.totalAmount - plan.installmentAmount * plan.paidPeriods)
+            .coerceAtLeast(0L)
+            .coerceAtMost(plan.installmentAmount)
+        val paymentAccount = accounts.firstOrNull { it.id == plan.accountId }
+        if (paymentAmount <= 0L || paymentAccount == null) {
+            message = "اطلاعات مبلغ یا حساب پرداخت این قسط معتبر نیست."
+            return
+        }
+        val availableBalance = calculateAccountBalance(paymentAccount, entries, transfers)
+        if (paymentAmount > availableBalance) {
+            message = "موجودی حساب «${paymentAccount.name}» برای پرداخت این قسط کافی نیست."
+            return
+        }
+        val paymentEntry = FinanceEntry(
+            id = UUID.randomUUID().toString(),
+            title = "پرداخت قسط: ${plan.title}",
+            amount = paymentAmount,
+            isIncome = false,
+            category = "قسط و بدهی",
+            createdAt = System.currentTimeMillis(),
+            accountId = paymentAccount.id
+        )
+        entries.add(0, paymentEntry)
+        LocalFinanceStore.saveEntries(context, entries)
         val updated = plan.copy(
             paidPeriods = (plan.paidPeriods + 1).coerceAtMost(plan.totalPeriods),
             nextDueAt = Calendar.getInstance().apply {
@@ -413,7 +438,7 @@ fun HesabKhaneApp() {
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
                         Screen.INSTALLMENTS -> InstallmentsScreen(
-                            installments, remindersEnabled,
+                            installments, accounts, remindersEnabled,
                             onAdd = { showInstallmentDialog = true },
                             onMarkPaid = { markInstallmentPaid(it) },
                             onDelete = {
@@ -488,8 +513,11 @@ fun HesabKhaneApp() {
     }
     if (showInstallmentDialog) {
         InstallmentDialog(
+            accounts = accounts,
             onDismiss = { showInstallmentDialog = false },
-            onSave = { title, total, periods, note -> addInstallment(title, total, periods, note) }
+            onSave = { title, total, periods, note, accountId ->
+                addInstallment(title, total, periods, note, accountId)
+            }
         )
     }
     if (showAssetDialog) {

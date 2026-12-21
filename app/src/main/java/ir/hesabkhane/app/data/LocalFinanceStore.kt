@@ -1,14 +1,27 @@
 package ir.hesabkhane.app.data
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
 object LocalFinanceStore {
     private const val PREFS = "hesabkhane_local"
+    private const val KEY_ALIAS = "ir.hesabkhane.finance-data.v1"
+    private const val ENCRYPTED_PREFIX = "secure_"
+    private const val ENCRYPTED_FORMAT = "v1:"
+    private const val GCM_IV_BYTES = 12
+    private const val GCM_TAG_BITS = 128
 
     fun loadEntries(context: Context): List<FinanceEntry> {
-        val raw = prefs(context).getString("entries", "[]") ?: "[]"
+        val raw = readValue(context, "entries")
         return runCatching {
             val array = JSONArray(raw)
             buildList {
@@ -43,11 +56,11 @@ object LocalFinanceStore {
                 put("accountId", entry.accountId)
             })
         }
-        prefs(context).edit().putString("entries", array.toString()).apply()
+        writeValue(context, "entries", array.toString())
     }
 
     fun loadGoals(context: Context): List<SavingGoal> {
-        val raw = prefs(context).getString("goals", "[]") ?: "[]"
+        val raw = readValue(context, "goals")
         return runCatching {
             val array = JSONArray(raw)
             buildList {
@@ -78,11 +91,11 @@ object LocalFinanceStore {
                 put("accountId", goal.accountId)
             })
         }
-        prefs(context).edit().putString("goals", array.toString()).apply()
+        writeValue(context, "goals", array.toString())
     }
 
     fun loadAccounts(context: Context): List<FinanceAccount> {
-        val raw = prefs(context).getString("accounts", "[]") ?: "[]"
+        val raw = readValue(context, "accounts")
         val loaded = runCatching {
             val array = JSONArray(raw)
             buildList {
@@ -116,7 +129,7 @@ object LocalFinanceStore {
                 put("createdAt", account.createdAt)
             })
         }
-        prefs(context).edit().putString("accounts", array.toString()).apply()
+        writeValue(context, "accounts", array.toString())
     }
 
     fun loadTransfers(context: Context): List<AccountTransfer> =
@@ -143,7 +156,7 @@ object LocalFinanceStore {
                 put("createdAt", transfer.createdAt)
             })
         }
-        prefs(context).edit().putString("transfers", array.toString()).apply()
+        writeValue(context, "transfers", array.toString())
     }
 
     fun loadInstallments(context: Context): List<InstallmentPlan> =
@@ -156,7 +169,8 @@ object LocalFinanceStore {
                 totalPeriods = item.optInt("totalPeriods"),
                 paidPeriods = item.optInt("paidPeriods"),
                 nextDueAt = item.optLong("nextDueAt"),
-                note = item.optString("note")
+                note = item.optString("note"),
+                accountId = item.optString("accountId", "cash-default")
             )
         }
 
@@ -172,9 +186,10 @@ object LocalFinanceStore {
                 put("paidPeriods", plan.paidPeriods)
                 put("nextDueAt", plan.nextDueAt)
                 put("note", plan.note)
+                put("accountId", plan.accountId)
             })
         }
-        prefs(context).edit().putString("installments", array.toString()).apply()
+        writeValue(context, "installments", array.toString())
     }
 
     fun loadAssets(context: Context): List<AssetItem> =
@@ -203,21 +218,20 @@ object LocalFinanceStore {
                 put("createdAt", asset.createdAt)
             })
         }
-        prefs(context).edit().putString("assets", array.toString()).apply()
+        writeValue(context, "assets", array.toString())
     }
 
     fun exportBackup(context: Context): String {
-        val p = prefs(context)
         return JSONObject().apply {
             put("format", "hesabkhane-backup")
             put("version", 1)
             put("createdAt", System.currentTimeMillis())
-            put("entries", JSONArray(p.getString("entries", "[]")))
-            put("goals", JSONArray(p.getString("goals", "[]")))
-            put("accounts", JSONArray(p.getString("accounts", "[]")))
-            put("transfers", JSONArray(p.getString("transfers", "[]")))
-            put("installments", JSONArray(p.getString("installments", "[]")))
-            put("assets", JSONArray(p.getString("assets", "[]")))
+            put("entries", JSONArray(readValue(context, "entries")))
+            put("goals", JSONArray(readValue(context, "goals")))
+            put("accounts", JSONArray(readValue(context, "accounts")))
+            put("transfers", JSONArray(readValue(context, "transfers")))
+            put("installments", JSONArray(readValue(context, "installments")))
+            put("assets", JSONArray(readValue(context, "assets")))
         }.toString()
     }
 
@@ -229,15 +243,15 @@ object LocalFinanceStore {
         require(root.optInt("version") == 1) {
             "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود."
         }
-        val editor = prefs(context).edit()
-        listOf("entries", "goals", "accounts", "transfers", "installments", "assets").forEach { key ->
-            editor.putString(key, root.optJSONArray(key)?.toString() ?: "[]")
+        val keys = listOf("entries", "goals", "accounts", "transfers", "installments", "assets")
+        val restored = keys.associateWith { key ->
+            root.optJSONArray(key)?.toString() ?: "[]"
         }
-        editor.apply()
+        writeValues(context, restored)
     }
 
     private fun <T> readArray(context: Context, key: String, mapper: (JSONObject) -> T): List<T> {
-        val raw = prefs(context).getString(key, "[]") ?: "[]"
+        val raw = readValue(context, key)
         return runCatching {
             val array = JSONArray(raw)
             buildList {
@@ -248,6 +262,78 @@ object LocalFinanceStore {
         }.getOrDefault(emptyList())
     }
 
+    private fun readValue(context: Context, key: String): String {
+        val preferences = prefs(context)
+        val secureKey = ENCRYPTED_PREFIX + key
+        preferences.getString(secureKey, null)?.let { return decryptValue(it) }
+
+        // One-time migration: encrypt any data written by versions before 0.5.0.
+        val legacyValue = preferences.getString(key, "[]") ?: "[]"
+        val migrated = preferences.edit()
+            .putString(secureKey, encryptValue(legacyValue))
+            .remove(key)
+        check(migrated.commit()) { "ذخیره‌سازی امن اطلاعات ناموفق بود." }
+        return legacyValue
+    }
+
+    private fun writeValue(context: Context, key: String, value: String) {
+        writeValues(context, mapOf(key to value))
+    }
+
+    private fun writeValues(context: Context, values: Map<String, String>) {
+        val editor = prefs(context).edit()
+        values.forEach { (key, value) ->
+            editor.putString(ENCRYPTED_PREFIX + key, encryptValue(value))
+            editor.remove(key)
+        }
+        check(editor.commit()) { "ذخیره‌سازی امن اطلاعات ناموفق بود." }
+    }
+
+    private fun encryptValue(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val payload = cipher.iv + encrypted
+        return ENCRYPTED_FORMAT + Base64.encodeToString(payload, Base64.NO_WRAP)
+    }
+
+    private fun decryptValue(value: String): String {
+        require(value.startsWith(ENCRYPTED_FORMAT)) { "قالب دادهٔ رمزگذاری‌شده معتبر نیست." }
+        val payload = Base64.decode(value.removePrefix(ENCRYPTED_FORMAT), Base64.NO_WRAP)
+        require(payload.size >= GCM_IV_BYTES + 16) { "دادهٔ رمزگذاری‌شده ناقص است." }
+        val iv = payload.copyOfRange(0, GCM_IV_BYTES)
+        val ciphertext = payload.copyOfRange(GCM_IV_BYTES, payload.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setUserAuthenticationRequired(false)
+                .setKeySize(256)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun getExistingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: error("کلید امن داده‌های حساب‌خانه در این دستگاه پیدا نشد.")
+    }
+
     private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

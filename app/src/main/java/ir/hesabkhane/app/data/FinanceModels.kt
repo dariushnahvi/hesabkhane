@@ -43,7 +43,8 @@ data class InstallmentPlan(
     val totalPeriods: Int,
     val paidPeriods: Int,
     val nextDueAt: Long,
-    val note: String = ""
+    val note: String = "",
+    val accountId: String = "cash-default"
 )
 
 data class AssetItem(
