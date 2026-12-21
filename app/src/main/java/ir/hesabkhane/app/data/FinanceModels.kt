@@ -6,12 +6,62 @@ data class FinanceEntry(
     val amount: Long,
     val isIncome: Boolean,
     val category: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val accountId: String = "cash-default"
 )
 
 data class SavingGoal(
     val id: String,
     val title: String,
     val targetAmount: Long,
-    val savedAmount: Long
+    val savedAmount: Long,
+    val accountId: String = "cash-default"
+)
+
+data class FinanceAccount(
+    val id: String,
+    val name: String,
+    val type: String,
+    val openingBalance: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class AccountTransfer(
+    val id: String,
+    val fromAccountId: String,
+    val toAccountId: String,
+    val amount: Long,
+    val note: String,
+    val createdAt: Long
+)
+
+data class InstallmentPlan(
+    val id: String,
+    val title: String,
+    val totalAmount: Long,
+    val installmentAmount: Long,
+    val totalPeriods: Int,
+    val paidPeriods: Int,
+    val nextDueAt: Long,
+    val note: String = ""
+)
+
+data class AssetItem(
+    val id: String,
+    val title: String,
+    val kind: String,
+    val quantity: String,
+    val estimatedValue: Long,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class MarketRate(
+    val id: String,
+    val name: String,
+    val price: Double,
+    val unit: String,
+    val changePercent: Double?,
+    val updatedUtc: String,
+    val stale: Boolean
 )
