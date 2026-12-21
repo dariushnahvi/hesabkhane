@@ -1,0 +1,561 @@
+package ir.hesabkhane.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.hesabkhane.app.data.AccountTransfer
+import ir.hesabkhane.app.data.AssetItem
+import ir.hesabkhane.app.data.FinanceAccount
+import ir.hesabkhane.app.data.FinanceEntry
+import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.MarketRate
+import ir.hesabkhane.app.data.MoneyFormat
+import ir.hesabkhane.app.data.SavingGoal
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val AppGreen = Color(0xFF176B55)
+private val SoftGreen = Color(0xFFE7F2ED)
+private val AppRed = Color(0xFFC34A4A)
+private val Ink = Color(0xFF202A26)
+private val Muted = Color(0xFF738079)
+
+@Composable
+fun HomeScreen(
+    entries: List<FinanceEntry>,
+    goals: List<SavingGoal>,
+    income: Long,
+    expense: Long,
+    balance: Long,
+    accounts: List<FinanceAccount>,
+    accountBalances: Map<String, Long>,
+    onAdd: () -> Unit,
+    onGoToTransactions: () -> Unit,
+    onGoToAccounts: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = AppGreen)
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("موجودی خالص همه حساب‌ها", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("${MoneyFormat.formatToman(balance)} تومان", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SummaryBox("درآمد", income, Modifier.weight(1f))
+                        SummaryBox("هزینه", expense, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("＋ ثبت تراکنش") }
+                OutlinedButton(onClick = onGoToTransactions, modifier = Modifier.weight(1f)) { Text("تراکنش‌ها") }
+            }
+            OutlinedButton(onClick = onGoToAccounts, modifier = Modifier.fillMaxWidth()) { Text("مدیریت حساب‌ها و انتقال وجه") }
+        }
+        item { SectionTitle("موجودی حساب‌ها") }
+        items(accounts, key = { it.id }) { account ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(account.name, fontWeight = FontWeight.SemiBold)
+                        Text(accountTypeLabel(account.type), color = Muted, fontSize = 11.sp)
+                    }
+                    Text("${MoneyFormat.formatToman(accountBalances[account.id] ?: account.openingBalance)} تومان",
+                        color = AppGreen, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        item { SectionTitle("آخرین تراکنش‌ها") }
+        if (entries.isEmpty()) item { EmptyCard("هنوز تراکنشی ثبت نشده است", "اولین درآمد یا هزینه را ثبت کن تا گزارش مالی‌ات شکل بگیرد.") }
+        else items(entries.take(5), key = { it.id }) { EntryRow(it, accounts.firstOrNull { a -> a.id == it.accountId }?.name.orEmpty()) }
+        item { SectionTitle("هدف‌های پس‌انداز") }
+        if (goals.isEmpty()) item { EmptyCard("هنوز هدف پس‌اندازی نداری", "برای سفر، خرید وسیله یا صندوق اضطراری یک هدف بساز.") }
+        else items(goals.take(3), key = { it.id }) { GoalRow(it) }
+    }
+}
+
+@Composable
+fun TransactionsScreen(
+    entries: List<FinanceEntry>,
+    accounts: List<FinanceAccount>,
+    onAdd: () -> Unit,
+    onEdit: (FinanceEntry) -> Unit,
+    onDelete: (FinanceEntry) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("تراکنش‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = onAdd) { Text("＋ جدید") }
+        }
+        if (entries.isEmpty()) {
+            EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                items(entries.sortedByDescending { it.createdAt }, key = { it.id }) { entry ->
+                    EntryRow(
+                        entry = entry,
+                        accountName = accounts.firstOrNull { it.id == entry.accountId }?.name.orEmpty(),
+                        onEdit = { onEdit(entry) },
+                        onDelete = { onDelete(entry) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AccountsScreen(
+    accounts: List<FinanceAccount>,
+    accountBalances: Map<String, Long>,
+    transfers: List<AccountTransfer>,
+    accountsById: Map<String, FinanceAccount>,
+    onAdd: () -> Unit,
+    onTransfer: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("حساب‌ها و کیف‌پول‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("＋ حساب جدید") }
+                OutlinedButton(onClick = onTransfer, modifier = Modifier.weight(1f), enabled = accounts.size >= 2) { Text("انتقال وجه") }
+            }
+        }
+        items(accounts, key = { it.id }) { account ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(account.name, fontWeight = FontWeight.Bold)
+                        Text(accountTypeLabel(account.type), color = Muted, fontSize = 11.sp)
+                        Text("موجودی اولیه: ${MoneyFormat.formatToman(account.openingBalance)} تومان", color = Muted, fontSize = 10.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("${MoneyFormat.formatToman(accountBalances[account.id] ?: account.openingBalance)}",
+                            color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("تومان", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        item { SectionTitle("انتقال‌های اخیر") }
+        if (transfers.isEmpty()) {
+            item { EmptyCard("هنوز انتقالی ثبت نشده است", "انتقال بین حساب‌ها را ثبت کن تا موجودی هر حساب جداگانه محاسبه شود.") }
+        } else {
+            items(transfers.sortedByDescending { it.createdAt }.take(10), key = { it.id }) { transfer ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${accountsById[transfer.fromAccountId]?.name ?: "حساب حذف‌شده"} ← ${accountsById[transfer.toAccountId]?.name ?: "حساب حذف‌شده"}",
+                            fontWeight = FontWeight.SemiBold)
+                        Text("${MoneyFormat.formatToman(transfer.amount)} تومان", color = AppGreen, fontWeight = FontWeight.Bold)
+                        if (transfer.note.isNotBlank()) Text(transfer.note, color = Muted, fontSize = 11.sp)
+                        Text(formatDate(transfer.createdAt), color = Muted, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SavingsScreen(
+    goals: List<SavingGoal>,
+    onAdd: () -> Unit,
+    onContribute: (SavingGoal) -> Unit,
+    onDelete: (SavingGoal) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("هدف‌های پس‌انداز", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = onAdd) { Text("＋ هدف جدید") }
+        }
+        if (goals.isEmpty()) EmptyCard("هنوز هدفی نساخته‌ای", "مثلاً برای سفر، خرید وسیله یا صندوق اضطراری هدف بساز.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+            items(goals, key = { it.id }) { goal ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(goal.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        GoalProgress(goal)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن پس‌انداز") }
+                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportsScreen(entries: List<FinanceEntry>, assets: List<AssetItem>) {
+    val now = Calendar.getInstance()
+    val monthEntries = entries.filter { entry ->
+        val c = Calendar.getInstance().apply { timeInMillis = entry.createdAt }
+        c.get(Calendar.YEAR) == now.get(Calendar.YEAR) && c.get(Calendar.MONTH) == now.get(Calendar.MONTH)
+    }
+    val income = monthEntries.filter { it.isIncome }.sumOf { it.amount }
+    val expense = monthEntries.filterNot { it.isIncome }.sumOf { it.amount }
+    val categories = monthEntries.filterNot { it.isIncome }.groupBy { it.category }
+        .mapValues { (_, values) -> values.sumOf { it.amount } }
+        .toList().sortedByDescending { it.second }.take(6)
+    val maxCategory = categories.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+    val assetValue = assets.sumOf { it.estimatedValue }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("گزارش مالی ماه جاری", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+            Text("بر اساس تراکنش‌های ثبت‌شده در همین ماه", color = Muted, fontSize = 11.sp)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricCard("درآمد", income, AppGreen, Modifier.weight(1f))
+                MetricCard("هزینه", expense, AppRed, Modifier.weight(1f))
+            }
+        }
+        item {
+            MetricCard("ماندهٔ ماه", income - expense, if (income >= expense) AppGreen else AppRed, Modifier.fillMaxWidth())
+        }
+        item { MetricCard("ارزش تقریبی دارایی‌ها", assetValue, Ink, Modifier.fillMaxWidth()) }
+        item { SectionTitle("هزینه بر اساس دسته‌بندی") }
+        if (categories.isEmpty()) item { EmptyCard("هزینه‌ای در این ماه ثبت نشده", "با ثبت هزینه‌ها، نمودار دسته‌بندی اینجا نمایش داده می‌شود.") }
+        else items(categories, key = { it.first }) { (category, amount) ->
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(category, fontWeight = FontWeight.Medium)
+                    Text("${MoneyFormat.formatToman(amount)} تومان", color = Muted, fontSize = 11.sp)
+                }
+                LinearProgressIndicator(
+                    progress = { (amount.toFloat() / maxCategory.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AppGreen
+                )
+            }
+        }
+        item {
+            SectionTitle("جمع‌بندی کل دوره")
+            val allIncome = entries.filter { it.isIncome }.sumOf { it.amount }
+            val allExpense = entries.filterNot { it.isIncome }.sumOf { it.amount }
+            MetricCard("خالص ثبت‌شده از ابتدا", allIncome - allExpense, if (allIncome >= allExpense) AppGreen else AppRed, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+fun InstallmentsScreen(
+    plans: List<InstallmentPlan>,
+    remindersEnabled: Boolean,
+    onAdd: () -> Unit,
+    onMarkPaid: (InstallmentPlan) -> Unit,
+    onDelete: (InstallmentPlan) -> Unit,
+    onEnableReminders: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("اقساط و بدهی‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("＋ ثبت قسط") }
+                OutlinedButton(onClick = onEnableReminders, modifier = Modifier.weight(1f)) {
+                    Text(if (remindersEnabled) "یادآورها فعال‌اند" else "فعال‌سازی یادآور")
+                }
+            }
+        }
+        if (plans.isEmpty()) item { EmptyCard("قسط یا بدهی ثبت نشده", "خریدهای اقساطی و سررسیدهایشان را اینجا مدیریت کن.") }
+        else items(plans, key = { it.id }) { plan ->
+            val remainingCount = (plan.totalPeriods - plan.paidPeriods).coerceAtLeast(0)
+            val remainingAmount = (plan.totalAmount - plan.installmentAmount * plan.paidPeriods).coerceAtLeast(0L)
+            val overdue = remainingCount > 0 && plan.nextDueAt < System.currentTimeMillis()
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text(plan.title, fontWeight = FontWeight.Bold)
+                        Text(if (remainingCount == 0) "تسویه‌شده" else if (overdue) "سررسید گذشته" else "فعال",
+                            color = if (remainingCount == 0) AppGreen else if (overdue) AppRed else Muted, fontSize = 11.sp)
+                    }
+                    Text("کل: ${MoneyFormat.formatToman(plan.totalAmount)} تومان", fontSize = 12.sp)
+                    Text("هر قسط: ${MoneyFormat.formatToman(plan.installmentAmount)} تومان", color = Muted, fontSize = 11.sp)
+                    Text("پرداخت‌شده: ${plan.paidPeriods} از ${plan.totalPeriods} قسط", color = Muted, fontSize = 11.sp)
+                    Text("باقی‌مانده: ${MoneyFormat.formatToman(remainingAmount)} تومان", fontWeight = FontWeight.SemiBold)
+                    if (remainingCount > 0) Text("سررسید بعدی: ${formatDate(plan.nextDueAt)}", color = if (overdue) AppRed else Muted, fontSize = 11.sp)
+                    LinearProgressIndicator(
+                        progress = { if (plan.totalPeriods <= 0) 0f else (plan.paidPeriods.toFloat() / plan.totalPeriods).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AppGreen
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("ثبت پرداخت قسط") }
+                        TextButton(onClick = { onDelete(plan) }) { Text("حذف", color = AppRed) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onDelete: (AssetItem) -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("دارایی‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
+            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("＋ ثبت دارایی") }
+            MetricCard("ارزش تقریبی کل", assets.sumOf { it.estimatedValue }, AppGreen, Modifier.fillMaxWidth())
+        }
+        if (assets.isEmpty()) item { EmptyCard("دارایی‌ای ثبت نشده", "طلا، خودرو، ملک یا سایر دارایی‌ها را با ارزش تقریبی ثبت کن.") }
+        else items(assets, key = { it.id }) { asset ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(asset.title, fontWeight = FontWeight.Bold)
+                        Text(asset.kind, color = Muted, fontSize = 11.sp)
+                    }
+                    Text("مقدار: ${asset.quantity}", color = Muted, fontSize = 11.sp)
+                    Text("${MoneyFormat.formatToman(asset.estimatedValue)} تومان", color = AppGreen, fontWeight = FontWeight.Bold)
+                    if (asset.note.isNotBlank()) Text(asset.note, color = Muted, fontSize = 11.sp)
+                    TextButton(onClick = { onDelete(asset) }, modifier = Modifier.align(Alignment.End)) { Text("حذف دارایی", color = AppRed) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MarketScreen(
+    rates: List<MarketRate>,
+    loading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onOpenSource: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("نرخ طلا و ارز", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = onRefresh, enabled = !loading) { Text(if (loading) "در حال دریافت..." else "به‌روزرسانی") }
+            }
+            Text("نرخ‌های بازار آزاد تهران؛ واحد قیمت‌های داخلی تومان است.", color = Muted, fontSize = 11.sp)
+        }
+        if (error != null) item { EmptyCard("دریافت نرخ ناموفق بود", error) }
+        if (rates.isEmpty() && !loading) item { EmptyCard("هنوز نرخی دریافت نشده", "اتصال اینترنت را بررسی و دوباره به‌روزرسانی کن.") }
+        items(rates, key = { it.id }) { rate ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(rate.name, fontWeight = FontWeight.SemiBold)
+                        if (rate.stale) Text("قدیمی", color = AppRed, fontSize = 10.sp)
+                    }
+                    val priceText = if (rate.unit == "IRT") "${MoneyFormat.formatToman(rate.price.toLong())} تومان"
+                        else "${String.format(Locale.US, "%.2f", rate.price)} ${rate.unit}"
+                    Text(priceText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    rate.changePercent?.let { change ->
+                        Text(
+                            "تغییر ۲۴ ساعته: ${String.format(Locale.US, "%.2f", change)}٪",
+                            color = if (change >= 0) AppGreen else AppRed,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Text("آخرین به‌روزرسانی: ${rate.updatedUtc.replace('T', ' ')} UTC", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        item {
+            TextButton(onClick = onOpenSource) { Text("منبع داده: نرخ‌آرا · مشاهدهٔ وب‌سایت") }
+            Text("نرخ‌ها تقریبی و مربوط به بازار آزاد هستند؛ نرخ رسمی بانک مرکزی یا پیشنهاد معامله نیستند.",
+                color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+fun MoreScreen(onNavigate: (String) -> Unit, onExportCsv: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit) {
+    val options = listOf(
+        Triple("پس‌انداز", "هدف‌های پس‌انداز و پیشرفت", "SAVINGS"),
+        Triple("گزارش‌ها", "گزارش ماهانه و دسته‌بندی هزینه‌ها", "REPORTS"),
+        Triple("اقساط و بدهی‌ها", "سررسیدها و پرداخت اقساط", "INSTALLMENTS"),
+        Triple("دارایی‌ها", "ارزش تقریبی طلا، ملک و سایر دارایی‌ها", "ASSETS"),
+        Triple("نرخ طلا و ارز", "قیمت‌های بازار آزاد با زمان به‌روزرسانی", "MARKET")
+    )
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        item { Text("امکانات بیشتر", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
+        items(options, key = { it.third }) { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                TextButton(onClick = { onNavigate(item.third) }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(5.dp)) {
+                        Text(item.first, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(item.second, color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        item { SectionTitle("خروجی و پشتیبان‌گیری") }
+        item {
+            Button(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) { Text("خروجی تراکنش‌ها (CSV سازگار با Excel)") }
+            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("ساخت پشتیبان رمزگذاری‌شده") }
+            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("بازیابی پشتیبان رمزگذاری‌شده") }
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(color = if (entry.isIncome) SoftGreen else Color(0xFFFFEEEE), shape = RoundedCornerShape(12.dp)) {
+                Text(if (entry.isIncome) "＋" else "−", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (entry.isIncome) AppGreen else AppRed, fontSize = 19.sp)
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(entry.title, fontWeight = FontWeight.SemiBold)
+                Text(listOf(entry.category, accountName, formatDate(entry.createdAt)).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = Muted, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${if (entry.isIncome) "+" else "−"}${MoneyFormat.formatToman(entry.amount)}",
+                    color = if (entry.isIncome) AppGreen else AppRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("تومان", fontSize = 9.sp, color = Muted)
+                if (onEdit != null || onDelete != null) {
+                    Row {
+                        if (onEdit != null) TextButton(onClick = onEdit) { Text("ویرایش", fontSize = 10.sp) }
+                        if (onDelete != null) TextButton(onClick = onDelete) { Text("حذف", color = AppRed, fontSize = 10.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalRow(goal: SavingGoal) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(goal.title, fontWeight = FontWeight.SemiBold)
+            GoalProgress(goal)
+        }
+    }
+}
+
+@Composable
+private fun GoalProgress(goal: SavingGoal) {
+    val fraction = if (goal.targetAmount <= 0) 0f else (goal.savedAmount.toFloat() / goal.targetAmount).coerceIn(0f, 1f)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${MoneyFormat.formatToman(goal.savedAmount)} تومان", color = AppGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("از ${MoneyFormat.formatToman(goal.targetAmount)} تومان", color = Muted, fontSize = 11.sp)
+        }
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = AppGreen)
+        Text("${(fraction * 100).toInt()}٪ تکمیل شده", fontSize = 11.sp, color = Muted)
+    }
+}
+
+@Composable
+private fun SummaryBox(label: String, value: Long, modifier: Modifier = Modifier) {
+    Surface(modifier, color = Color.White.copy(alpha = .14f), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(10.dp)) {
+            Text(label, color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
+            Text("${MoneyFormat.formatToman(value)} تومان", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(label, color = Muted, fontSize = 11.sp)
+            Text("${MoneyFormat.formatToman(value)} تومان", color = valueColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+}
+
+@Composable
+private fun EmptyCard(title: String, description: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(19.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("○", fontSize = 25.sp, color = AppGreen)
+            Text(title, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(description, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+private fun accountTypeLabel(type: String): String = when (type) {
+    "bank" -> "حساب بانکی"
+    "wallet" -> "کیف پول"
+    else -> "نقدی"
+}
+
+private fun formatDate(millis: Long): String = runCatching {
+    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("fa", "IR")).format(Date(millis))
+}.getOrDefault("")
