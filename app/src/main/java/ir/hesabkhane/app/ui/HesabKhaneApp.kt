@@ -41,7 +41,6 @@ import ir.hesabkhane.app.data.BackupCrypto
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
-import ir.hesabkhane.app.data.installmentPaidAmount
 import ir.hesabkhane.app.data.LocalFinanceStore
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MarketRatesRepository
@@ -92,6 +91,7 @@ fun HesabKhaneApp() {
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
     var contributionGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
+    var editingInstallmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAssetDialog by rememberSaveable { mutableStateOf(false) }
     var showBackupPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var backupAction by rememberSaveable { mutableStateOf("export") }
@@ -131,12 +131,71 @@ fun HesabKhaneApp() {
     }
 
     fun saveEntry(entry: FinanceEntry) {
+        val previous = entries.firstOrNull { it.id == entry.id }
+        if (previous?.installmentPlanId != null) {
+            if (entry.isIncome || entry.installmentPlanId != previous.installmentPlanId) {
+                message = "تراکنش پرداخت قسط باید به‌صورت هزینه باقی بماند."
+                return
+            }
+            val planIndex = installments.indexOfFirst { it.id == previous.installmentPlanId }
+            if (planIndex < 0) {
+                message = "برنامهٔ قسط مربوط به این تراکنش پیدا نشد."
+                return
+            }
+            val plan = installments[planIndex]
+            val adjustedPaidAmount = plan.paidAmount - previous.amount + entry.amount
+            if (adjustedPaidAmount !in 0L..plan.totalAmount) {
+                message = "مبلغ پرداخت‌های ثبت‌شده نمی‌تواند از مبلغ کل قسط بیشتر شود."
+                return
+            }
+            val targetAccount = accounts.firstOrNull { it.id == entry.accountId }
+            if (targetAccount == null) {
+                message = "حساب انتخاب‌شده معتبر نیست."
+                return
+            }
+            val currentAvailable = calculateAccountBalance(targetAccount, entries, transfers)
+            val availableWithOldPayment = if (previous.accountId == entry.accountId) {
+                currentAvailable + previous.amount
+            } else currentAvailable
+            if (entry.amount > availableWithOldPayment) {
+                message = "موجودی حساب برای اصلاح این پرداخت کافی نیست."
+                return
+            }
+            installments[planIndex] = plan.copy(paidAmount = adjustedPaidAmount)
+            LocalFinanceStore.saveInstallments(context, installments)
+        }
         val index = entries.indexOfFirst { it.id == entry.id }
         if (index >= 0) entries[index] = entry else entries.add(0, entry)
         LocalFinanceStore.saveEntries(context, entries)
         editingEntryId = null
         showEntryDialog = false
         message = "تراکنش ذخیره شد."
+    }
+
+    fun deleteEntry(entry: FinanceEntry) {
+        if (entry.installmentPlanId != null) {
+            val planIndex = installments.indexOfFirst { it.id == entry.installmentPlanId }
+            if (planIndex >= 0) {
+                val plan = installments[planIndex]
+                val updated = plan.copy(
+                    paidPeriods = (plan.paidPeriods - 1).coerceAtLeast(0),
+                    paidAmount = (plan.paidAmount - entry.amount).coerceAtLeast(0L),
+                    nextDueAt = Calendar.getInstance().apply {
+                        timeInMillis = plan.nextDueAt
+                        add(Calendar.MONTH, -1)
+                    }.timeInMillis
+                )
+                installments[planIndex] = updated
+                LocalFinanceStore.saveInstallments(context, installments)
+                InstallmentReminder.cancel(context, plan.id)
+                if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
+                    InstallmentReminder.schedule(context, updated)
+                }
+            }
+        }
+        entries.removeAll { it.id == entry.id }
+        LocalFinanceStore.saveEntries(context, entries)
+        message = "تراکنش حذف شد."
     }
 
     fun saveAccount(name: String, type: String, openingBalance: Long) {
@@ -188,38 +247,132 @@ fun HesabKhaneApp() {
         goals.add(0, SavingGoal(UUID.randomUUID().toString(), title, targetAmount, 0L, accounts.firstOrNull()?.id ?: "cash-default"))
         LocalFinanceStore.saveGoals(context, goals)
         showGoalDialog = false
+        message = "هدف پس‌انداز ساخته شد."
     }
 
-    fun addInstallment(title: String, totalAmount: Long, periods: Int, note: String, accountId: String) {
-        val nextDue = Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis
-        val perPayment = totalAmount / periods + if (totalAmount % periods == 0L) 0L else 1L
-        val plan = InstallmentPlan(
-            id = UUID.randomUUID().toString(),
-            title = title,
-            totalAmount = totalAmount,
-            installmentAmount = perPayment,
-            totalPeriods = periods,
-            paidPeriods = 0,
-            nextDueAt = nextDue,
-            note = note,
-            accountId = accountId
+    fun contributeToGoal(goalId: String, amount: Long, sourceAccountId: String) {
+        val index = goals.indexOfFirst { it.id == goalId }
+        if (index < 0) return
+        val goal = goals[index]
+        val remaining = (goal.targetAmount - goal.savedAmount).coerceAtLeast(0L)
+        val source = accounts.firstOrNull { it.id == sourceAccountId }
+        if (source == null || amount <= 0L || amount > remaining) {
+            message = "مبلغ یا حساب انتخاب‌شده برای پس‌انداز معتبر نیست."
+            return
+        }
+        val available = calculateAccountBalance(source, entries, transfers)
+        if (amount > available) {
+            message = "موجودی حساب «${source.name}» برای این پس‌انداز کافی نیست."
+            return
+        }
+        transfers.add(
+            0,
+            AccountTransfer(
+                UUID.randomUUID().toString(),
+                sourceAccountId,
+                savingsAccountId(goalId),
+                amount,
+                "واریز به هدف پس‌انداز: ${goal.title}",
+                System.currentTimeMillis()
+            )
         )
-        installments.add(0, plan)
+        goals[index] = goal.copy(
+            savedAmount = goal.savedAmount + amount,
+            accountId = sourceAccountId
+        )
+        LocalFinanceStore.saveTransfers(context, transfers)
+        LocalFinanceStore.saveGoals(context, goals)
+        contributionGoalId = null
+        message = "مبلغ از حساب انتخاب‌شده به پس‌انداز منتقل شد."
+    }
+
+    fun deleteGoalAndReturnFunds(goal: SavingGoal) {
+        val virtualAccountId = savingsAccountId(goal.id)
+        val deposits = transfers.filter { it.toAccountId == virtualAccountId }
+        val refunds = deposits.map { deposit ->
+            AccountTransfer(
+                UUID.randomUUID().toString(),
+                virtualAccountId,
+                deposit.fromAccountId,
+                deposit.amount,
+                "بازگشت پس‌انداز هدف: ${goal.title}",
+                System.currentTimeMillis()
+            )
+        }
+        if (refunds.isNotEmpty()) {
+            transfers.addAll(0, refunds)
+            LocalFinanceStore.saveTransfers(context, transfers)
+        }
+        goals.removeAll { it.id == goal.id }
+        LocalFinanceStore.saveGoals(context, goals)
+        message = if (refunds.isEmpty()) "هدف پس‌انداز حذف شد."
+            else "هدف حذف شد و مبالغ واریزشده به حساب‌های مبدأ برگشت."
+    }
+
+    fun saveInstallment(
+        initial: InstallmentPlan?,
+        title: String,
+        totalAmount: Long,
+        periods: Int,
+        note: String,
+        accountId: String,
+        nextDueAt: Long
+    ) {
+        if (initial != null) {
+            val index = installments.indexOfFirst { it.id == initial.id }
+            if (index < 0) {
+                message = "برنامهٔ قسط برای ویرایش پیدا نشد."
+                editingInstallmentId = null
+                showInstallmentDialog = false
+                return
+            }
+            if (totalAmount < initial.paidAmount || periods < initial.paidPeriods) {
+                message = "مبلغ کل و تعداد اقساط نمی‌توانند از مقادیر پرداخت‌شده کمتر باشند."
+                return
+            }
+            val perPayment = totalAmount / periods + if (totalAmount % periods == 0L) 0L else 1L
+            val updated = initial.copy(
+                title = title,
+                totalAmount = totalAmount,
+                installmentAmount = perPayment,
+                totalPeriods = periods,
+                nextDueAt = nextDueAt,
+                note = note,
+                accountId = accountId
+            )
+            installments[index] = updated
+            InstallmentReminder.cancel(context, initial.id)
+            if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
+                InstallmentReminder.schedule(context, updated)
+            }
+            message = "برنامهٔ قسط به‌روزرسانی شد."
+        } else {
+            val perPayment = totalAmount / periods + if (totalAmount % periods == 0L) 0L else 1L
+            val plan = InstallmentPlan(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                totalAmount = totalAmount,
+                installmentAmount = perPayment,
+                totalPeriods = periods,
+                paidPeriods = 0,
+                nextDueAt = nextDueAt,
+                note = note,
+                accountId = accountId,
+                paidAmount = 0L
+            )
+            installments.add(0, plan)
+            if (remindersEnabled) InstallmentReminder.schedule(context, plan)
+            message = "برنامهٔ اقساط ثبت شد."
+        }
         LocalFinanceStore.saveInstallments(context, installments)
-        if (remindersEnabled) InstallmentReminder.schedule(context, plan)
+        editingInstallmentId = null
         showInstallmentDialog = false
-        message = "برنامهٔ اقساط ثبت شد."
     }
 
     fun markInstallmentPaid(plan: InstallmentPlan) {
         val index = installments.indexOfFirst { it.id == plan.id }
         if (index < 0) return
-        val paidSoFar = installmentPaidAmount(
-            plan.totalAmount,
-            plan.installmentAmount,
-            plan.paidPeriods
-        )
-        val paymentAmount = (plan.totalAmount - paidSoFar)
+        val paymentAmount = (plan.totalAmount - plan.paidAmount)
             .coerceAtLeast(0L)
             .coerceAtMost(plan.installmentAmount)
         val paymentAccount = accounts.firstOrNull { it.id == plan.accountId }
@@ -239,12 +392,14 @@ fun HesabKhaneApp() {
             isIncome = false,
             category = "قسط و بدهی",
             createdAt = System.currentTimeMillis(),
-            accountId = paymentAccount.id
+            accountId = paymentAccount.id,
+            installmentPlanId = plan.id
         )
         entries.add(0, paymentEntry)
         LocalFinanceStore.saveEntries(context, entries)
         val updated = plan.copy(
             paidPeriods = (plan.paidPeriods + 1).coerceAtMost(plan.totalPeriods),
+            paidAmount = plan.paidAmount + paymentAmount,
             nextDueAt = Calendar.getInstance().apply {
                 timeInMillis = plan.nextDueAt
                 add(Calendar.MONTH, 1)
@@ -435,11 +590,7 @@ fun HesabKhaneApp() {
                             entries, accounts,
                             onAdd = { editingEntryId = null; showEntryDialog = true },
                             onEdit = { editingEntryId = it.id; showEntryDialog = true },
-                            onDelete = {
-                                entries.remove(it)
-                                LocalFinanceStore.saveEntries(context, entries)
-                                message = "تراکنش حذف شد."
-                            }
+                            onDelete = { deleteEntry(it) }
                         )
                         Screen.ACCOUNTS -> AccountsScreen(
                             accounts, accountBalances, transfers, accountsById,
@@ -455,23 +606,28 @@ fun HesabKhaneApp() {
                         )
                         Screen.SAVINGS -> SavingsScreen(
                             goals,
+                            accounts,
                             onAdd = { showGoalDialog = true },
                             onContribute = { contributionGoalId = it.id },
-                            onDelete = {
-                                goals.remove(it)
-                                LocalFinanceStore.saveGoals(context, goals)
-                                message = "هدف پس‌انداز حذف شد."
-                            }
+                            onDelete = { deleteGoalAndReturnFunds(it) }
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
                         Screen.INSTALLMENTS -> InstallmentsScreen(
                             installments, accounts, remindersEnabled,
-                            onAdd = { showInstallmentDialog = true },
+                            onAdd = { editingInstallmentId = null; showInstallmentDialog = true },
+                            onEdit = { editingInstallmentId = it.id; showInstallmentDialog = true },
                             onMarkPaid = { markInstallmentPaid(it) },
                             onDelete = {
                                 InstallmentReminder.cancel(context, it.id)
+                                entries.indices.forEach { entryIndex ->
+                                    if (entries[entryIndex].installmentPlanId == it.id) {
+                                        entries[entryIndex] = entries[entryIndex].copy(installmentPlanId = null)
+                                    }
+                                }
+                                LocalFinanceStore.saveEntries(context, entries)
                                 installments.remove(it)
                                 LocalFinanceStore.saveInstallments(context, installments)
+                                message = "برنامهٔ قسط حذف شد؛ هزینه‌های پرداخت‌شده در دفتر باقی ماندند."
                             },
                             onEnableReminders = { requestReminders() }
                         )
@@ -524,27 +680,22 @@ fun HesabKhaneApp() {
         goals.firstOrNull { it.id == id }?.let { goal ->
             ContributionDialog(
                 goal,
+                accounts,
                 onDismiss = { contributionGoalId = null },
-                onSave = { amount ->
-                    val index = goals.indexOfFirst { it.id == id }
-                    if (index >= 0) {
-                        goals[index] = goals[index].copy(
-                            savedAmount = (goals[index].savedAmount + amount).coerceAtMost(goals[index].targetAmount)
-                        )
-                        LocalFinanceStore.saveGoals(context, goals)
-                        message = "پس‌انداز به هدف اضافه شد."
-                    }
-                    contributionGoalId = null
+                onSave = { amount, sourceAccountId ->
+                    contributeToGoal(id, amount, sourceAccountId)
                 }
             )
         } ?: run { contributionGoalId = null }
     }
+    val editingInstallment = editingInstallmentId?.let { id -> installments.firstOrNull { it.id == id } }
     if (showInstallmentDialog) {
         InstallmentDialog(
+            initial = editingInstallment,
             accounts = accounts,
-            onDismiss = { showInstallmentDialog = false },
-            onSave = { title, total, periods, note, accountId ->
-                addInstallment(title, total, periods, note, accountId)
+            onDismiss = { showInstallmentDialog = false; editingInstallmentId = null },
+            onSave = { title, total, periods, note, accountId, nextDueAt ->
+                saveInstallment(editingInstallment, title, total, periods, note, accountId, nextDueAt)
             }
         )
     }
@@ -572,6 +723,8 @@ fun HesabKhaneApp() {
         )
     }
 }
+
+private fun savingsAccountId(goalId: String): String = "saving:$goalId"
 
 private fun calculateAccountBalance(
     account: FinanceAccount,

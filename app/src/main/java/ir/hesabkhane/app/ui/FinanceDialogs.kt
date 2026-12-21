@@ -13,6 +13,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,7 +37,11 @@ import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
+import java.text.DateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 @Composable
@@ -81,6 +88,10 @@ fun EntryDialog(
     var accountId by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id.orEmpty())
     }
+    var transactionDate by rememberSaveable(initial?.id) {
+        mutableStateOf(initial?.createdAt ?: System.currentTimeMillis())
+    }
+    var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -90,11 +101,15 @@ fun EntryDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isIncome) Button(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
-                    else OutlinedButton(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
-                    if (!isIncome) Button(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
-                    else OutlinedButton(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
+                if (initial?.installmentPlanId == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isIncome) Button(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
+                        else OutlinedButton(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
+                        if (!isIncome) Button(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
+                        else OutlinedButton(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
+                    }
+                } else {
+                    Text("این تراکنش به پرداخت قسط متصل است و نوع آن قابل تغییر نیست.")
                 }
                 AccountSelector(accounts, accountId, "حساب", { accountId = it })
                 OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
@@ -102,6 +117,9 @@ fun EntryDialog(
                     amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
+                }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
             }
         },
@@ -116,8 +134,9 @@ fun EntryDialog(
                                 amount = parsed,
                                 isIncome = isIncome,
                                 category = category.trim().ifBlank { "متفرقه" },
-                                createdAt = initial?.createdAt ?: System.currentTimeMillis(),
-                                accountId = accountId
+                                createdAt = transactionDate,
+                                accountId = accountId,
+                                installmentPlanId = initial?.installmentPlanId
                             )
                         )
                     }
@@ -127,7 +146,44 @@ fun EntryDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = localDateToUtcMillis(transactionDate))
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateState.selectedDateMillis?.let { transactionDate = utcDateToLocalMillis(it) }
+                    showDatePicker = false
+                }) { Text("انتخاب تاریخ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("انصراف") }
+            }
+        ) {
+            DatePicker(state = dateState, showModeToggle = false)
+        }
+    }
 }
+
+private fun localDateToUtcMillis(timestamp: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = timestamp }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+    }.timeInMillis
+}
+
+private fun utcDateToLocalMillis(timestamp: Long): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = timestamp }
+    return Calendar.getInstance().apply {
+        clear()
+        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), 12, 0, 0)
+    }.timeInMillis
+}
+
+private fun formatEntryDate(timestamp: Long): String = runCatching {
+    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("fa", "IR")).format(Date(timestamp))
+}.getOrDefault("")
 
 @Composable
 fun AccountDialog(
@@ -238,21 +294,40 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
 }
 
 @Composable
-fun ContributionDialog(goal: SavingGoal, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
-    var amount by rememberSaveable { mutableStateOf("") }
+fun ContributionDialog(
+    goal: SavingGoal,
+    accounts: List<FinanceAccount>,
+    onDismiss: () -> Unit,
+    onSave: (Long, String) -> Unit
+) {
+    var amount by rememberSaveable(goal.id) { mutableStateOf("") }
+    var accountId by rememberSaveable(goal.id) {
+        mutableStateOf(accounts.firstOrNull { it.id == goal.accountId }?.id ?: accounts.firstOrNull()?.id.orEmpty())
+    }
     val parsed = MoneyFormat.parseToman(amount)
+    val remaining = (goal.targetAmount - goal.savedAmount).coerceAtLeast(0L)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("افزودن به ${goal.title}") },
         text = {
-            OutlinedTextField(
-                amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("مبلغ باقی‌مانده تا هدف: ${MoneyFormat.formatToman(remaining)} تومان")
+                AccountSelector(accounts, accountId, "برداشت از حساب", { accountId = it })
+                OutlinedTextField(
+                    amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
         },
         confirmButton = {
-            TextButton(onClick = { if (parsed != null && parsed > 0L) onSave(parsed) },
-                enabled = parsed != null && parsed > 0L) { Text("ثبت پس‌انداز") }
+            TextButton(
+                onClick = {
+                    if (parsed != null && parsed > 0L && parsed <= remaining && accountId.isNotBlank()) {
+                        onSave(parsed, accountId)
+                    }
+                },
+                enabled = parsed != null && parsed > 0L && parsed <= remaining && accountId.isNotBlank()
+            ) { Text("ثبت انتقال به پس‌انداز") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -260,20 +335,28 @@ fun ContributionDialog(goal: SavingGoal, onDismiss: () -> Unit, onSave: (Long) -
 
 @Composable
 fun InstallmentDialog(
+    initial: InstallmentPlan?,
     accounts: List<FinanceAccount>,
     onDismiss: () -> Unit,
-    onSave: (String, Long, Int, String, String) -> Unit
+    onSave: (String, Long, Int, String, String, Long) -> Unit
 ) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var total by rememberSaveable { mutableStateOf("") }
-    var periods by rememberSaveable { mutableStateOf("۱۲") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var accountId by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id.orEmpty()) }
+    val initialDue = remember(initial?.id) {
+        initial?.nextDueAt ?: Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis
+    }
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var total by rememberSaveable(initial?.id) { mutableStateOf(initial?.totalAmount?.toString().orEmpty()) }
+    var periods by rememberSaveable(initial?.id) { mutableStateOf(initial?.totalPeriods?.toString() ?: "۱۲") }
+    var note by rememberSaveable(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
+    var accountId by rememberSaveable(initial?.id) {
+        mutableStateOf(accounts.firstOrNull { it.id == initial?.accountId }?.id ?: accounts.firstOrNull()?.id.orEmpty())
+    }
+    var nextDueAt by rememberSaveable(initial?.id) { mutableStateOf(initialDue) }
+    var showDueDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsedTotal = MoneyFormat.parseToman(total)
     val parsedPeriods = MoneyFormat.normalizeDigits(periods).toIntOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ثبت خرید اقساطی یا بدهی") },
+        title = { Text(if (initial == null) "ثبت خرید اقساطی یا بدهی" else "ویرایش برنامهٔ قسط") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountSelector(accounts, accountId, "حساب پرداخت اقساط", { accountId = it })
@@ -287,23 +370,51 @@ fun InstallmentDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("یادداشت (اختیاری)") }, singleLine = true)
-                Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
+                OutlinedButton(onClick = { showDueDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("سررسید بعدی: ${formatEntryDate(nextDueAt)}")
+                }
+                if (initial != null) {
+                    Text("پرداخت‌شده تا امروز: ${MoneyFormat.formatToman(initial.paidAmount)} تومان در ${initial.paidPeriods} قسط")
+                } else {
+                    Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
+                }
                 Text("با ثبت هر پرداخت، مبلغ قسط به‌عنوان هزینه از حساب انتخاب‌شده کم می‌شود.")
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
-                        parsedPeriods != null && parsedPeriods in 1..600 && accountId.isNotBlank()
-                    ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim(), accountId)
+                    if (title.isNotBlank() && parsedTotal != null &&
+                        parsedTotal >= (initial?.paidAmount ?: 0L) &&
+                        parsedPeriods != null && parsedPeriods in 1..600 &&
+                        parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
+                    ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim(), accountId, nextDueAt)
                 },
-                enabled = title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
-                    parsedPeriods != null && parsedPeriods in 1..600 && accountId.isNotBlank()
-            ) { Text("ثبت اقساط") }
+                enabled = title.isNotBlank() && parsedTotal != null &&
+                    parsedTotal >= (initial?.paidAmount ?: 0L) &&
+                    parsedPeriods != null && parsedPeriods in 1..600 &&
+                    parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
+            ) { Text(if (initial == null) "ثبت اقساط" else "ذخیره تغییرات") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
+    if (showDueDatePicker) {
+        val dueDateState = rememberDatePickerState(initialSelectedDateMillis = localDateToUtcMillis(nextDueAt))
+        DatePickerDialog(
+            onDismissRequest = { showDueDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dueDateState.selectedDateMillis?.let { nextDueAt = utcDateToLocalMillis(it) }
+                    showDueDatePicker = false
+                }) { Text("انتخاب سررسید") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDueDatePicker = false }) { Text("انصراف") }
+            }
+        ) {
+            DatePicker(state = dueDateState, showModeToggle = false)
+        }
+    }
 }
 
 @Composable

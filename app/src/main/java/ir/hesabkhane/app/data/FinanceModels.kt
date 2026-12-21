@@ -7,7 +7,8 @@ data class FinanceEntry(
     val isIncome: Boolean,
     val category: String,
     val createdAt: Long,
-    val accountId: String = "cash-default"
+    val accountId: String = "cash-default",
+    val installmentPlanId: String? = null
 )
 
 data class SavingGoal(
@@ -44,7 +45,8 @@ data class InstallmentPlan(
     val paidPeriods: Int,
     val nextDueAt: Long,
     val note: String = "",
-    val accountId: String = "cash-default"
+    val accountId: String = "cash-default",
+    val paidAmount: Long = installmentPaidAmount(totalAmount, installmentAmount, paidPeriods)
 )
 
 fun installmentPaidAmount(totalAmount: Long, installmentAmount: Long, paidPeriods: Int): Long {

@@ -35,7 +35,9 @@ object LocalFinanceStore {
                             isIncome = item.optBoolean("income"),
                             category = item.optString("category", "متفرقه"),
                             createdAt = item.optLong("createdAt"),
-                            accountId = item.optString("accountId", "cash-default")
+                            accountId = item.optString("accountId", "cash-default"),
+                            installmentPlanId = if (item.isNull("installmentPlanId")) null
+                                else item.optString("installmentPlanId").takeIf(String::isNotBlank)
                         )
                     )
                 }
@@ -54,6 +56,7 @@ object LocalFinanceStore {
                 put("category", entry.category)
                 put("createdAt", entry.createdAt)
                 put("accountId", entry.accountId)
+                put("installmentPlanId", entry.installmentPlanId)
             })
         }
         writeValue(context, "entries", array.toString())
@@ -170,7 +173,15 @@ object LocalFinanceStore {
                 paidPeriods = item.optInt("paidPeriods"),
                 nextDueAt = item.optLong("nextDueAt"),
                 note = item.optString("note"),
-                accountId = item.optString("accountId", "cash-default")
+                accountId = item.optString("accountId", "cash-default"),
+                paidAmount = item.optLong(
+                    "paidAmount",
+                    installmentPaidAmount(
+                        item.optLong("totalAmount"),
+                        item.optLong("installmentAmount"),
+                        item.optInt("paidPeriods")
+                    )
+                )
             )
         }
 
@@ -187,6 +198,7 @@ object LocalFinanceStore {
                 put("nextDueAt", plan.nextDueAt)
                 put("note", plan.note)
                 put("accountId", plan.accountId)
+                put("paidAmount", plan.paidAmount)
             })
         }
         writeValue(context, "installments", array.toString())

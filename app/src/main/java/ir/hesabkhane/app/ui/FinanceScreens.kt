@@ -17,12 +17,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,7 +42,6 @@ import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
-import ir.hesabkhane.app.data.installmentPaidAmount
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
@@ -75,7 +81,7 @@ fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = AppGreen)
             ) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("موجودی خالص همه حساب‌ها", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
+                    Text("جمع موجودی حساب‌ها", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("${MoneyFormat.formatToman(balance)} تومان", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp)
                     Spacer(Modifier.height(16.dp))
@@ -123,17 +129,67 @@ fun TransactionsScreen(
     onEdit: (FinanceEntry) -> Unit,
     onDelete: (FinanceEntry) -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var kindFilter by rememberSaveable { mutableStateOf("all") }
+    var accountFilter by rememberSaveable { mutableStateOf("__all_accounts__") }
+    var periodFilter by rememberSaveable { mutableStateOf("all") }
+    val accountOptions = remember(accounts) {
+        listOf(FinanceAccount("__all_accounts__", "همه حساب‌ها", "cash")) + accounts
+    }
+    val monthStart = Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val threeMonthsAgo = Calendar.getInstance().apply { add(Calendar.MONTH, -3) }.timeInMillis
+    val filteredEntries = entries.filter { entry ->
+        val matchesQuery = query.isBlank() ||
+            entry.title.contains(query.trim(), ignoreCase = true) ||
+            entry.category.contains(query.trim(), ignoreCase = true)
+        val matchesKind = kindFilter == "all" ||
+            (kindFilter == "income" && entry.isIncome) ||
+            (kindFilter == "expense" && !entry.isIncome)
+        val matchesAccount = accountFilter == "__all_accounts__" || entry.accountId == accountFilter
+        val matchesPeriod = when (periodFilter) {
+            "month" -> entry.createdAt >= monthStart
+            "three_months" -> entry.createdAt >= threeMonthsAgo
+            else -> true
+        }
+        matchesQuery && matchesKind && matchesAccount && matchesPeriod
+    }.sortedByDescending { it.createdAt }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text("تراکنش‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Button(onClick = onAdd) { Text("＋ جدید") }
         }
-        if (entries.isEmpty()) {
-            EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(entries.sortedByDescending { it.createdAt }, key = { it.id }) { entry ->
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("جست‌وجوی عنوان یا دسته‌بندی") },
+            singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            FilterChip(selected = kindFilter == "all", onClick = { kindFilter = "all" }, label = { Text("همه") })
+            FilterChip(selected = kindFilter == "income", onClick = { kindFilter = "income" }, label = { Text("درآمد") })
+            FilterChip(selected = kindFilter == "expense", onClick = { kindFilter = "expense" }, label = { Text("هزینه") })
+        }
+        AccountSelector(accountOptions, accountFilter, "حساب", { accountFilter = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            FilterChip(selected = periodFilter == "all", onClick = { periodFilter = "all" }, label = { Text("همه زمان") })
+            FilterChip(selected = periodFilter == "month", onClick = { periodFilter = "month" }, label = { Text("این ماه") })
+            FilterChip(selected = periodFilter == "three_months", onClick = { periodFilter = "three_months" }, label = { Text("سه ماه اخیر") })
+        }
+        Text("${filteredEntries.size} تراکنش", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+        when {
+            entries.isEmpty() -> EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
+            filteredEntries.isEmpty() -> EmptyCard("تراکنشی پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.")
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                items(filteredEntries, key = { it.id }) { entry ->
                     EntryRow(
                         entry = entry,
                         accountName = accounts.firstOrNull { it.id == entry.accountId }?.name.orEmpty(),
@@ -207,6 +263,7 @@ fun AccountsScreen(
 @Composable
 fun SavingsScreen(
     goals: List<SavingGoal>,
+    accounts: List<FinanceAccount>,
     onAdd: () -> Unit,
     onContribute: (SavingGoal) -> Unit,
     onDelete: (SavingGoal) -> Unit
@@ -223,10 +280,11 @@ fun SavingsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(goal.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("آخرین حساب واریز: ${accounts.firstOrNull { it.id == goal.accountId }?.name ?: "نامشخص"}", color = Muted, fontSize = 11.sp)
                         GoalProgress(goal)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن پس‌انداز") }
-                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
+                            TextButton(onClick = { onDelete(goal) }) { Text("حذف و بازگشت وجه", color = AppRed) }
                         }
                     }
                 }
@@ -299,6 +357,7 @@ fun InstallmentsScreen(
     accounts: List<FinanceAccount>,
     remindersEnabled: Boolean,
     onAdd: () -> Unit,
+    onEdit: (InstallmentPlan) -> Unit,
     onMarkPaid: (InstallmentPlan) -> Unit,
     onDelete: (InstallmentPlan) -> Unit,
     onEnableReminders: () -> Unit
@@ -320,11 +379,7 @@ fun InstallmentsScreen(
         if (plans.isEmpty()) item { EmptyCard("قسط یا بدهی ثبت نشده", "خریدهای اقساطی و سررسیدهایشان را اینجا مدیریت کن.") }
         else items(plans, key = { it.id }) { plan ->
             val remainingCount = (plan.totalPeriods - plan.paidPeriods).coerceAtLeast(0)
-            val remainingAmount = (plan.totalAmount - installmentPaidAmount(
-                plan.totalAmount,
-                plan.installmentAmount,
-                plan.paidPeriods
-            )).coerceAtLeast(0L)
+            val remainingAmount = (plan.totalAmount - plan.paidAmount).coerceAtLeast(0L)
             val overdue = remainingCount > 0 && plan.nextDueAt < System.currentTimeMillis()
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,8 +399,9 @@ fun InstallmentsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         color = AppGreen
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("ثبت پرداخت قسط") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("پرداخت قسط") }
+                        TextButton(onClick = { onEdit(plan) }) { Text("ویرایش") }
                         TextButton(onClick = { onDelete(plan) }) { Text("حذف", color = AppRed) }
                     }
                 }

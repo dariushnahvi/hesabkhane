@@ -1,4 +1,4 @@
-HesabKhane 0.6.0 (versionCode 7)
+HesabKhane 0.7.0 (versionCode 8)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -13,12 +13,16 @@ Implemented:
 - Persian RTL Jetpack Compose UI
 - Multiple cash, bank and wallet accounts with account details and opening-balance editing
 - Per-account balances and opening balances
-- Income/expense create, edit and delete
+- Income/expense create, edit and delete with custom transaction date
+- Transaction search by title/category
+- Transaction filters by income/expense, account and period presets
 - Transfers between accounts with source-balance validation
-- Savings goals and contributions
+- Savings goals with account-to-goal transfers and source-account refunds on goal deletion
 - Monthly, all-time and category expense summaries
 - Installment/debt plans linked to a payment account
-- Every installment payment is recorded as an expense and deducted from that account balance
+- Every installment payment is recorded as an expense, linked to its plan and deducted from that account balance
+- Editing/deleting linked installment payments keeps the plan paid amount and count in sync
+- Editing installment plan amount, period count, payment account and next due date without reducing already-paid amounts
 - Optional Android due-date reminders
 - Asset list with quantities and estimated values
 - Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
@@ -27,6 +31,7 @@ Implemented:
 - Backward-compatible one-time migration of existing plaintext local data
 - Password-protected AES-256-GCM backup using PBKDF2
 - Strict Toman input parsing; decimal/sign characters are rejected rather than silently stripped
+- Legacy installment plans migrate their paid amount from the existing paid-period count
 - Persian and Arabic-Indic digit input and formatting
 - Local storage; core finance functions work offline
 
