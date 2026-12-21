@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Unit tests and APK
+    name: Build APK
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout source
