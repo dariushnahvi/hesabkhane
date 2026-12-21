@@ -1,107 +1,320 @@
 package ir.hesabkhane.app.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.hesabkhane.app.data.AccountTransfer
+import ir.hesabkhane.app.data.AssetItem
+import ir.hesabkhane.app.data.BackupCrypto
+import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
+import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.LocalFinanceStore
-import ir.hesabkhane.app.data.MoneyFormat
+import ir.hesabkhane.app.data.MarketRate
+import ir.hesabkhane.app.data.MarketRatesRepository
 import ir.hesabkhane.app.data.SavingGoal
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
+import ir.hesabkhane.app.reminders.InstallmentReminder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
 import java.util.UUID
 
 private val AppGreen = Color(0xFF176B55)
-private val SoftGreen = Color(0xFFE7F2ED)
-private val AppRed = Color(0xFFC34A4A)
 private val Ink = Color(0xFF202A26)
 private val Muted = Color(0xFF738079)
 
 private enum class Screen(val title: String, val mark: String) {
-    HOME("خانه", "⌂"), TRANSACTIONS("تراکنش‌ها", "⇄"), SAVINGS("پس‌انداز", "◎")
+    HOME("خانه", "⌂"),
+    TRANSACTIONS("تراکنش‌ها", "⇄"),
+    ACCOUNTS("حساب‌ها", "▤"),
+    MORE("بیشتر", "⋯"),
+    SAVINGS("پس‌انداز", "◎"),
+    REPORTS("گزارش‌ها", "▥"),
+    INSTALLMENTS("اقساط", "▣"),
+    ASSETS("دارایی‌ها", "◇"),
+    MARKET("نرخ بازار", "↗")
 }
 
 @Composable
 fun HesabKhaneApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+
     val entries = remember { mutableStateListOf<FinanceEntry>().apply { addAll(LocalFinanceStore.loadEntries(context)) } }
     val goals = remember { mutableStateListOf<SavingGoal>().apply { addAll(LocalFinanceStore.loadGoals(context)) } }
+    val accounts = remember { mutableStateListOf<FinanceAccount>().apply { addAll(LocalFinanceStore.loadAccounts(context)) } }
+    val transfers = remember { mutableStateListOf<AccountTransfer>().apply { addAll(LocalFinanceStore.loadTransfers(context)) } }
+    val installments = remember { mutableStateListOf<InstallmentPlan>().apply { addAll(LocalFinanceStore.loadInstallments(context)) } }
+    val assets = remember { mutableStateListOf<AssetItem>().apply { addAll(LocalFinanceStore.loadAssets(context)) } }
+    val marketRates = remember { mutableStateListOf<MarketRate>() }
+
     var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME.name) }
+    var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var showEntryDialog by rememberSaveable { mutableStateOf(false) }
+    var showAccountDialog by rememberSaveable { mutableStateOf(false) }
+    var showTransferDialog by rememberSaveable { mutableStateOf(false) }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
     var contributionGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
+    var showAssetDialog by rememberSaveable { mutableStateOf(false) }
+    var showBackupPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var backupAction by rememberSaveable { mutableStateOf("export") }
+    var backupPassword by remember { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var marketLoading by remember { mutableStateOf(false) }
+    var marketError by remember { mutableStateOf<String?>(null) }
+    var remindersEnabled by rememberSaveable { mutableStateOf(false) }
 
     val income = entries.filter { it.isIncome }.sumOf { it.amount }
     val expense = entries.filterNot { it.isIncome }.sumOf { it.amount }
     val balance = income - expense
+    val accountsById = accounts.associateBy { it.id }
+    val accountBalances = accounts.associate { account ->
+        account.id to calculateAccountBalance(account, entries, transfers)
+    }
 
-    fun addEntry(title: String, amount: Long, isIncome: Boolean, category: String) {
-        entries.add(
-            0,
-            FinanceEntry(
-                id = UUID.randomUUID().toString(),
-                title = title.trim(),
-                amount = amount,
-                isIncome = isIncome,
-                category = category.trim().ifBlank { "متفرقه" },
-                createdAt = System.currentTimeMillis()
-            )
-        )
+    fun reloadAllData() {
+        entries.clear()
+        entries.addAll(LocalFinanceStore.loadEntries(context))
+        goals.clear()
+        goals.addAll(LocalFinanceStore.loadGoals(context))
+        accounts.clear()
+        accounts.addAll(LocalFinanceStore.loadAccounts(context))
+        transfers.clear()
+        transfers.addAll(LocalFinanceStore.loadTransfers(context))
+        installments.clear()
+        installments.addAll(LocalFinanceStore.loadInstallments(context))
+        assets.clear()
+        assets.addAll(LocalFinanceStore.loadAssets(context))
+    }
+
+    fun saveEntry(entry: FinanceEntry) {
+        val index = entries.indexOfFirst { it.id == entry.id }
+        if (index >= 0) entries[index] = entry else entries.add(0, entry)
         LocalFinanceStore.saveEntries(context, entries)
+        editingEntryId = null
+        showEntryDialog = false
+        message = "تراکنش ذخیره شد."
+    }
+
+    fun addAccount(name: String, type: String, openingBalance: Long) {
+        val account = FinanceAccount(UUID.randomUUID().toString(), name, type, openingBalance)
+        accounts.add(account)
+        LocalFinanceStore.saveAccounts(context, accounts)
+        showAccountDialog = false
+        message = "حساب جدید اضافه شد."
+    }
+
+    fun addTransfer(fromId: String, toId: String, amount: Long, note: String) {
+        val from = accounts.firstOrNull { it.id == fromId }
+        if (from == null || fromId == toId) {
+            message = "حساب مبدأ و مقصد معتبر نیستند."
+            return
+        }
+        val available = calculateAccountBalance(from, entries, transfers)
+        if (amount > available) {
+            message = "موجودی حساب مبدأ برای این انتقال کافی نیست."
+            return
+        }
+        transfers.add(
+            0,
+            AccountTransfer(UUID.randomUUID().toString(), fromId, toId, amount, note, System.currentTimeMillis())
+        )
+        LocalFinanceStore.saveTransfers(context, transfers)
+        showTransferDialog = false
+        message = "انتقال وجه ثبت شد."
     }
 
     fun addGoal(title: String, targetAmount: Long) {
-        goals.add(0, SavingGoal(UUID.randomUUID().toString(), title.trim(), targetAmount, 0L))
+        goals.add(0, SavingGoal(UUID.randomUUID().toString(), title, targetAmount, 0L, accounts.firstOrNull()?.id ?: "cash-default"))
         LocalFinanceStore.saveGoals(context, goals)
+        showGoalDialog = false
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    fun addInstallment(title: String, totalAmount: Long, periods: Int, note: String) {
+        val nextDue = Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.timeInMillis
+        val perPayment = (totalAmount + periods - 1L) / periods
+        val plan = InstallmentPlan(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            totalAmount = totalAmount,
+            installmentAmount = perPayment,
+            totalPeriods = periods,
+            paidPeriods = 0,
+            nextDueAt = nextDue,
+            note = note
+        )
+        installments.add(0, plan)
+        LocalFinanceStore.saveInstallments(context, installments)
+        if (remindersEnabled) InstallmentReminder.schedule(context, plan)
+        showInstallmentDialog = false
+        message = "برنامهٔ اقساط ثبت شد."
+    }
+
+    fun markInstallmentPaid(plan: InstallmentPlan) {
+        val index = installments.indexOfFirst { it.id == plan.id }
+        if (index < 0) return
+        val updated = plan.copy(
+            paidPeriods = (plan.paidPeriods + 1).coerceAtMost(plan.totalPeriods),
+            nextDueAt = Calendar.getInstance().apply {
+                timeInMillis = plan.nextDueAt
+                add(Calendar.MONTH, 1)
+            }.timeInMillis
+        )
+        installments[index] = updated
+        LocalFinanceStore.saveInstallments(context, installments)
+        InstallmentReminder.cancel(context, plan.id)
+        if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
+            InstallmentReminder.schedule(context, updated)
+        }
+        message = if (updated.paidPeriods >= updated.totalPeriods) "قسط آخر ثبت شد؛ بدهی تسویه شد." else "پرداخت قسط ثبت شد."
+    }
+
+    fun addAsset(title: String, kind: String, quantity: String, value: Long, note: String) {
+        assets.add(0, AssetItem(UUID.randomUUID().toString(), title, kind, quantity, value, note))
+        LocalFinanceStore.saveAssets(context, assets)
+        showAssetDialog = false
+        message = "دارایی ثبت شد."
+    }
+
+    suspend fun refreshRates() {
+        marketLoading = true
+        marketError = null
+        try {
+            val latest = withContext(Dispatchers.IO) { MarketRatesRepository.fetchLatest() }
+            marketRates.clear()
+            marketRates.addAll(latest)
+            if (latest.isEmpty()) marketError = "داده‌ای از سرویس نرخ دریافت نشد."
+        } catch (error: Exception) {
+            marketError = error.message ?: "خطا در دریافت نرخ‌ها."
+        } finally {
+            marketLoading = false
+        }
+    }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val accountName = entries.associate { it.accountId to (accountsById[it.accountId]?.name ?: "") }
+                val csv = buildString {
+                    append("نوع,عنوان,دسته‌بندی,حساب,مبلغ (تومان),تاریخ\n")
+                    entries.sortedByDescending { it.createdAt }.forEach { entry ->
+                        val row = listOf(
+                            if (entry.isIncome) "درآمد" else "هزینه",
+                            entry.title,
+                            entry.category,
+                            accountName[entry.accountId].orEmpty(),
+                            entry.amount.toString(),
+                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(entry.createdAt))
+                        )
+                        append(row.joinToString(",") { csvCell(it) })
+                        append('\n')
+                    }
+                }
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write("\uFEFF")
+                    it.write(csv)
+                } ?: error("فایل خروجی باز نشد.")
+            }.onSuccess { message = "فایل خروجی تراکنش‌ها ذخیره شد." }
+                .onFailure { message = it.message ?: "ذخیرهٔ خروجی ناموفق بود." }
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val encrypted = BackupCrypto.encrypt(LocalFinanceStore.exportBackup(context), backupPassword)
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(encrypted)
+                } ?: error("فایل پشتیبان ایجاد نشد.")
+            }.onSuccess { message = "پشتیبان رمزگذاری‌شده ذخیره شد." }
+                .onFailure { message = it.message ?: "ساخت پشتیبان ناموفق بود." }
+        }
+        backupPassword = ""
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val encrypted = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                } ?: error("خواندن فایل پشتیبان ممکن نشد.")
+                val clear = BackupCrypto.decrypt(encrypted, backupPassword)
+                LocalFinanceStore.importBackup(context, clear)
+                reloadAllData()
+            }.onSuccess { message = "اطلاعات از پشتیبان بازیابی شد." }
+                .onFailure { message = it.message ?: "بازیابی ناموفق بود؛ رمز را بررسی کن." }
+        }
+        backupPassword = ""
+    }
+
+    fun requestReminders() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            remindersEnabled = true
+            installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
+            message = "یادآور سررسید اقساط فعال شد."
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        remindersEnabled = granted
+        if (granted) {
+            installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
+            message = "یادآور سررسید اقساط فعال شد."
+        } else {
+            message = "اجازهٔ اعلان داده نشد؛ یادآورهای گوشی فعال نشدند."
+        }
+    }
+
+    LaunchedEffect(currentScreen) {
+        if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
+    }
+
+    BackHandler(enabled = currentScreen != Screen.HOME.name) {
+        currentScreen = Screen.HOME.name
+    }
+
+    val editingEntry = editingEntryId?.let { id -> entries.firstOrNull { it.id == id } }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = lightColorScheme(
                 primary = AppGreen,
@@ -112,53 +325,103 @@ fun HesabKhaneApp() {
                 onSurface = Ink
             )
         ) {
-            Scaffold(
+            androidx.compose.material3.Scaffold(
                 containerColor = Color(0xFFF5F8F6),
                 bottomBar = {
+                    val primaryTabs = listOf(Screen.HOME, Screen.TRANSACTIONS, Screen.ACCOUNTS, Screen.MORE)
                     NavigationBar(containerColor = Color.White) {
-                        Screen.entries.forEach { screen ->
+                        primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = currentScreen == screen.name,
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name)) {
+                                    screen == Screen.MORE
+                                } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
-                                icon = { Text(screen.mark, fontSize = 20.sp) },
-                                label = { Text(screen.title, fontSize = 11.sp) }
+                                icon = { Text(screen.mark, fontSize = 18.sp) },
+                                label = { Text(screen.title, fontSize = 10.sp) }
                             )
                         }
                     }
                 }
             ) { padding ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFFF5F8F6))
-                        .padding(padding)
+                    modifier = Modifier.fillMaxSize().background(Color(0xFFF5F8F6)).padding(padding)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        Text("حساب‌خانه", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = AppGreen)
-                        Text("مدیریت مالی شخصی", fontSize = 12.sp, color = Muted)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                        Text("حساب‌خانه", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppGreen)
+                        Text("مدیریت مالی شخصی", fontSize = 11.sp, color = Muted)
+                    }
+                    message?.let { text ->
+                        Surface(
+                            color = Color(0xFFE8F2ED),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                        ) {
+                            Text(text, modifier = Modifier.padding(10.dp), color = AppGreen, fontSize = 11.sp)
+                        }
                     }
                     when (Screen.valueOf(currentScreen)) {
                         Screen.HOME -> HomeScreen(
-                            entries, goals, income, expense, balance,
-                            onAdd = { showEntryDialog = true },
-                            onGoToTransactions = { currentScreen = Screen.TRANSACTIONS.name }
+                            entries, goals, income, expense, balance, accounts, accountBalances,
+                            onAdd = { editingEntryId = null; showEntryDialog = true },
+                            onGoToTransactions = { currentScreen = Screen.TRANSACTIONS.name },
+                            onGoToAccounts = { currentScreen = Screen.ACCOUNTS.name }
                         )
                         Screen.TRANSACTIONS -> TransactionsScreen(
-                            entries,
-                            onAdd = { showEntryDialog = true },
-                            onDelete = { entry ->
-                                entries.remove(entry)
+                            entries, accounts,
+                            onAdd = { editingEntryId = null; showEntryDialog = true },
+                            onEdit = { editingEntryId = it.id; showEntryDialog = true },
+                            onDelete = {
+                                entries.remove(it)
                                 LocalFinanceStore.saveEntries(context, entries)
+                                message = "تراکنش حذف شد."
                             }
+                        )
+                        Screen.ACCOUNTS -> AccountsScreen(
+                            accounts, accountBalances, transfers, accountsById,
+                            onAdd = { showAccountDialog = true },
+                            onTransfer = { showTransferDialog = true }
+                        )
+                        Screen.MORE -> MoreScreen(
+                            onNavigate = { currentScreen = it },
+                            onExportCsv = { csvLauncher.launch("hesabkhane-transactions.csv") },
+                            onBackup = { backupAction = "export"; showBackupPasswordDialog = true },
+                            onRestore = { backupAction = "import"; showBackupPasswordDialog = true }
                         )
                         Screen.SAVINGS -> SavingsScreen(
                             goals,
                             onAdd = { showGoalDialog = true },
                             onContribute = { contributionGoalId = it.id },
-                            onDelete = { goal ->
-                                goals.remove(goal)
+                            onDelete = {
+                                goals.remove(it)
                                 LocalFinanceStore.saveGoals(context, goals)
+                                message = "هدف پس‌انداز حذف شد."
                             }
+                        )
+                        Screen.REPORTS -> ReportsScreen(entries, assets)
+                        Screen.INSTALLMENTS -> InstallmentsScreen(
+                            installments, remindersEnabled,
+                            onAdd = { showInstallmentDialog = true },
+                            onMarkPaid = { markInstallmentPaid(it) },
+                            onDelete = {
+                                InstallmentReminder.cancel(context, it.id)
+                                installments.remove(it)
+                                LocalFinanceStore.saveInstallments(context, installments)
+                            },
+                            onEnableReminders = { requestReminders() }
+                        )
+                        Screen.ASSETS -> AssetsScreen(
+                            assets,
+                            onAdd = { showAssetDialog = true },
+                            onDelete = {
+                                assets.remove(it)
+                                LocalFinanceStore.saveAssets(context, assets)
+                                message = "دارایی حذف شد."
+                            }
+                        )
+                        Screen.MARKET -> MarketScreen(
+                            marketRates, marketLoading, marketError,
+                            onRefresh = { scope.launch { refreshRates() } },
+                            onOpenSource = { uriHandler.openUri("https://nerkhara.com/en/api/") }
                         )
                     }
                 }
@@ -168,325 +431,90 @@ fun HesabKhaneApp() {
 
     if (showEntryDialog) {
         EntryDialog(
-            onDismiss = { showEntryDialog = false },
-            onSave = { title, amount, isIncome, category ->
-                addEntry(title, amount, isIncome, category)
-                showEntryDialog = false
-            }
+            initial = editingEntry,
+            accounts = accounts,
+            onDismiss = { showEntryDialog = false; editingEntryId = null },
+            onSave = { saveEntry(it) }
+        )
+    }
+    if (showAccountDialog) {
+        AccountDialog(
+            onDismiss = { showAccountDialog = false },
+            onSave = { name, type, opening -> addAccount(name, type, opening) }
+        )
+    }
+    if (showTransferDialog) {
+        TransferDialog(
+            accounts = accounts,
+            onDismiss = { showTransferDialog = false },
+            onSave = { from, to, amount, note -> addTransfer(from, to, amount, note) }
         )
     }
     if (showGoalDialog) {
-        GoalDialog(
-            onDismiss = { showGoalDialog = false },
-            onSave = { title, target ->
-                addGoal(title, target)
-                showGoalDialog = false
-            }
-        )
+        GoalDialog(onDismiss = { showGoalDialog = false }, onSave = { title, target -> addGoal(title, target) })
     }
     contributionGoalId?.let { id ->
         goals.firstOrNull { it.id == id }?.let { goal ->
             ContributionDialog(
-                goal = goal,
+                goal,
                 onDismiss = { contributionGoalId = null },
                 onSave = { amount ->
                     val index = goals.indexOfFirst { it.id == id }
                     if (index >= 0) {
-                        val updated = goals[index].copy(
+                        goals[index] = goals[index].copy(
                             savedAmount = (goals[index].savedAmount + amount).coerceAtMost(goals[index].targetAmount)
                         )
-                        goals[index] = updated
                         LocalFinanceStore.saveGoals(context, goals)
+                        message = "پس‌انداز به هدف اضافه شد."
                     }
                     contributionGoalId = null
                 }
             )
         } ?: run { contributionGoalId = null }
     }
-}
-
-@Composable
-private fun HomeScreen(
-    entries: List<FinanceEntry>,
-    goals: List<SavingGoal>,
-    income: Long,
-    expense: Long,
-    balance: Long,
-    onAdd: () -> Unit,
-    onGoToTransactions: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = AppGreen)
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("موجودی خالص ثبت‌شده", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("${MoneyFormat.formatToman(balance)} تومان", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SummaryBox("درآمد", income, Modifier.weight(1f))
-                        SummaryBox("هزینه", expense, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("＋ ثبت تراکنش") }
-                OutlinedButton(onClick = onGoToTransactions, modifier = Modifier.weight(1f)) { Text("همه تراکنش‌ها") }
-            }
-        }
-        item { SectionTitle("آخرین تراکنش‌ها") }
-        if (entries.isEmpty()) {
-            item { EmptyCard("هنوز تراکنشی ثبت نشده است", "اولین درآمد یا هزینه را ثبت کن تا گزارش مالی‌ات شکل بگیرد.") }
-        } else {
-            items(entries.take(5), key = { it.id }) { EntryCard(it) }
-        }
-        item { SectionTitle("هدف‌های پس‌انداز") }
-        if (goals.isEmpty()) {
-            item { EmptyCard("هنوز هدف پس‌اندازی نداری", "از بخش پس‌انداز می‌توانی برای هدف‌هایت برنامه‌ریزی کنی.") }
-        } else {
-            items(goals.take(3), key = { it.id }) { GoalCard(it) }
-        }
-    }
-}
-
-@Composable
-private fun TransactionsScreen(
-    entries: List<FinanceEntry>,
-    onAdd: () -> Unit,
-    onDelete: (FinanceEntry) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("تراکنش‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onAdd) { Text("＋ جدید") }
-        }
-        if (entries.isEmpty()) {
-            EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(entries, key = { it.id }) { entry -> EntryCard(entry, onDelete = { onDelete(entry) }) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SavingsScreen(
-    goals: List<SavingGoal>,
-    onAdd: () -> Unit,
-    onContribute: (SavingGoal) -> Unit,
-    onDelete: (SavingGoal) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("هدف‌های پس‌انداز", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onAdd) { Text("＋ هدف جدید") }
-        }
-        if (goals.isEmpty()) {
-            EmptyCard("هنوز هدفی نساخته‌ای", "مثلاً برای سفر، خرید وسیله یا صندوق اضطراری هدف بساز.")
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(goals, key = { it.id }) { goal ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(goal.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            GoalProgress(goal)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن پس‌انداز") }
-                                TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryBox(label: String, value: Long, modifier: Modifier = Modifier) {
-    Surface(modifier, color = Color.White.copy(alpha = .14f), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.padding(10.dp)) {
-            Text(label, color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-            Text("${MoneyFormat.formatToman(value)} تومان", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-}
-
-@Composable
-private fun EntryCard(entry: FinanceEntry, onDelete: (() -> Unit)? = null) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(color = if (entry.isIncome) SoftGreen else Color(0xFFFFEEEE), shape = RoundedCornerShape(12.dp)) {
-                Text(if (entry.isIncome) "＋" else "−", modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = if (entry.isIncome) AppGreen else AppRed, fontSize = 20.sp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(entry.title, fontWeight = FontWeight.SemiBold)
-                Text("${entry.category} · ${formatDate(entry.createdAt)}", color = Muted, fontSize = 11.sp)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "${if (entry.isIncome) "+" else "−"}${MoneyFormat.formatToman(entry.amount)}",
-                    color = if (entry.isIncome) AppGreen else AppRed,
-                    fontWeight = FontWeight.Bold
-                )
-                Text("تومان", fontSize = 10.sp, color = Muted)
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("حذف", color = AppRed) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalCard(goal: SavingGoal) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(goal.title, fontWeight = FontWeight.SemiBold)
-            GoalProgress(goal)
-        }
-    }
-}
-
-@Composable
-private fun GoalProgress(goal: SavingGoal) {
-    val fraction = if (goal.targetAmount <= 0) 0f else (goal.savedAmount.toFloat() / goal.targetAmount).coerceIn(0f, 1f)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${MoneyFormat.formatToman(goal.savedAmount)} تومان", color = AppGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("از ${MoneyFormat.formatToman(goal.targetAmount)} تومان", color = Muted, fontSize = 11.sp)
-        }
-        androidx.compose.material3.LinearProgressIndicator(
-            progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = AppGreen
+    if (showInstallmentDialog) {
+        InstallmentDialog(
+            onDismiss = { showInstallmentDialog = false },
+            onSave = { title, total, periods, note -> addInstallment(title, total, periods, note) }
         )
-        Text("${(fraction * 100).toInt()}٪ تکمیل شده", fontSize = 11.sp, color = Muted)
     }
-}
-
-@Composable
-private fun EmptyCard(title: String, description: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(
-            Modifier.fillMaxWidth().padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text("○", fontSize = 26.sp, color = AppGreen)
-            Text(title, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            Text(description, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        }
+    if (showAssetDialog) {
+        AssetDialog(
+            onDismiss = { showAssetDialog = false },
+            onSave = { title, kind, quantity, value, note -> addAsset(title, kind, quantity, value, note) }
+        )
     }
-}
-
-@Composable
-private fun EntryDialog(onDismiss: () -> Unit, onSave: (String, Long, Boolean, String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
-    var isIncome by rememberSaveable { mutableStateOf(false) }
-    val parsed = MoneyFormat.parseToman(amount)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ثبت تراکنش جدید") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isIncome) Button(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
-                    else OutlinedButton(onClick = { isIncome = true }, modifier = Modifier.weight(1f)) { Text("درآمد") }
-                    if (!isIncome) Button(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
-                    else OutlinedButton(onClick = { isIncome = false }, modifier = Modifier.weight(1f)) { Text("هزینه") }
+    if (showBackupPasswordDialog) {
+        BackupPasswordDialog(
+            title = if (backupAction == "export") "ساخت پشتیبان رمزگذاری‌شده" else "بازیابی پشتیبان",
+            help = if (backupAction == "export") "رمز را در جای امن نگه دار. بدون آن، بازیابی فایل ممکن نیست."
+                else "همان رمزی را وارد کن که هنگام ساخت فایل پشتیبان استفاده شده است.",
+            onDismiss = { showBackupPasswordDialog = false; backupPassword = "" },
+            onConfirm = { password ->
+                backupPassword = password
+                showBackupPasswordDialog = false
+                if (backupAction == "export") {
+                    backupExportLauncher.launch("hesabkhane-backup.hkb")
+                } else {
+                    backupImportLauncher.launch(arrayOf("application/octet-stream", "application/json", "text/plain", "*/*"))
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
-                OutlinedTextField(
-                    amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-                OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی (اختیاری)") }, singleLine = true)
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (title.isNotBlank() && parsed != null && parsed > 0) onSave(title, parsed, isIncome, category) },
-                enabled = title.isNotBlank() && parsed != null && parsed > 0
-            ) { Text("ثبت") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+        )
+    }
 }
 
-@Composable
-private fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var target by rememberSaveable { mutableStateOf("") }
-    val parsed = MoneyFormat.parseToman(target)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ساخت هدف پس‌انداز") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("نام هدف") }, singleLine = true)
-                OutlinedTextField(
-                    target, { target = it }, label = { Text("مبلغ هدف به تومان") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { if (title.isNotBlank() && parsed != null && parsed > 0) onSave(title, parsed) },
-                enabled = title.isNotBlank() && parsed != null && parsed > 0) { Text("ایجاد هدف") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+private fun calculateAccountBalance(
+    account: FinanceAccount,
+    entries: List<FinanceEntry>,
+    transfers: List<AccountTransfer>
+): Long {
+    val accountNet = entries.filter { it.accountId == account.id }.sumOf { if (it.isIncome) it.amount else -it.amount }
+    val incoming = transfers.filter { it.toAccountId == account.id }.sumOf { it.amount }
+    val outgoing = transfers.filter { it.fromAccountId == account.id }.sumOf { it.amount }
+    return account.openingBalance + accountNet + incoming - outgoing
 }
 
-@Composable
-private fun ContributionDialog(goal: SavingGoal, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
-    var amount by rememberSaveable { mutableStateOf("") }
-    val parsed = MoneyFormat.parseToman(amount)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("افزودن به ${goal.title}") },
-        text = {
-            OutlinedTextField(
-                amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { if (parsed != null && parsed > 0) onSave(parsed) },
-                enabled = parsed != null && parsed > 0) { Text("ثبت پس‌انداز") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
+private fun csvCell(value: String): String {
+    val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
+    return "\"${safe.replace("\"", "\"\"")}\""
 }
-
-private fun formatDate(millis: Long): String = runCatching {
-    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("fa", "IR")).format(Date(millis))
-}.getOrDefault("")
