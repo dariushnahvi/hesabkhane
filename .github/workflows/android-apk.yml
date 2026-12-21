@@ -3,8 +3,15 @@ name: Build HesabKhane APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "BUILD_STATUS.txt"
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
