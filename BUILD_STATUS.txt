@@ -1,0 +1,3 @@
+HesabKhane 0.3.0
+Source code and automated build workflow are in this repository.
+APK is not available until GitHub Actions completes a successful build.
