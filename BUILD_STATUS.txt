@@ -1,4 +1,4 @@
-HesabKhane 0.3.1 (versionCode 4)
+HesabKhane 0.4.0 (versionCode 5)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -10,32 +10,42 @@ Compose BOM: 2026.04.01
 Compose compiler plugin: 2.4.20
 
 Implemented:
-- Persian right-to-left Compose UI
-- Home dashboard with income, expenses and net balance
-- Transaction creation and deletion
+- Persian RTL Jetpack Compose UI
+- Multiple cash, bank and wallet accounts
+- Per-account balances and opening balances
+- Income/expense create, edit and delete
+- Transfers between accounts with source-balance validation
 - Savings goals and contributions
-- Local persistence on device
-- Persian and Arabic-Indic digit parsing and formatting
+- Monthly, all-time and category expense summaries
+- Installment/debt plans and optional Android due-date reminders
+- Asset list with quantities and estimated values
+- Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
+- CSV export for transactions
+- Password-protected AES-256-GCM backup using PBKDF2
+- Persian and Arabic-Indic digit input and formatting
+- Local storage; core finance functions work offline
 
-Not included in this release:
-- Multiple accounts and transfers
-- Transaction editing
-- Periodic reports and charts
-- Installments and asset tracking
-- Live gold/currency rates
-- Reminders
-- Encrypted backup and restore
-- Excel export
+Market data:
+- Source: https://nerkhara.com/en/api/
+- Keyless JSON API, approximately 10-minute refresh cadence.
+- Attribution and each quote's updated time are shown in the app.
+- Free-market readings, not official Central Bank quotes or trade guarantees.
 
 Build workflow:
 - Builds the debug APK only; no automated tests are run.
-- Checks that the APK file exists and is non-empty.
-- Publishes the artifact for 30 days.
-- Artifact name: hesabkhane-debug-apk
+- Verifies that the APK exists and is non-empty.
+- Publishes artifact hesabkhane-debug-apk for 30 days.
+- Documentation-only changes do not trigger a build.
+- New pushes replace/cancel older in-progress builds on the same branch.
 
-Data storage:
-- SharedPreferences, local to the app.
+Storage and privacy:
+- App data stored locally in SharedPreferences.
+- No app-to-cloud finance data sync.
 - Android Auto Backup disabled.
-- No custom encryption in this version.
+- Local SharedPreferences data is not encrypted by the app in this version.
+- Exported .hkb backup is encrypted with AES-256-GCM; password is required to restore.
+- CSV exports are plaintext and should be protected as sensitive documents.
 
-A debug APK is suitable for direct installation and personal evaluation. A store release requires a private release signing key and a separate release build.
+Release notes:
+- The APK is a debug-signed installation build for direct use and evaluation.
+- It is not signed with a private store-release key.
