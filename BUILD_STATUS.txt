@@ -1,3 +1,41 @@
-HesabKhane 0.3.0
-Source code and automated build workflow are in this repository.
-APK is not available until GitHub Actions completes a successful build.
+HesabKhane 0.3.1 (versionCode 4)
+Application ID: ir.hesabkhane.app
+Build type: installable debug APK
+Compile SDK / Target SDK: 36
+Minimum SDK: 26
+Java: 17
+Android Gradle Plugin: 9.4.1
+Gradle: 9.6.0
+Compose BOM: 2026.04.01
+Compose compiler plugin: 2.4.20
+
+Implemented:
+- Persian right-to-left Compose UI
+- Home dashboard with income, expenses and net balance
+- Transaction creation and deletion
+- Savings goals and contributions
+- Local persistence on device
+- Persian and Arabic-Indic digit parsing and formatting
+
+Not included in this release:
+- Multiple accounts and transfers
+- Transaction editing
+- Periodic reports and charts
+- Installments and asset tracking
+- Live gold/currency rates
+- Reminders
+- Encrypted backup and restore
+- Excel export
+
+Build workflow:
+- Builds the debug APK only; no automated tests are run.
+- Checks that the APK file exists and is non-empty.
+- Publishes the artifact for 30 days.
+- Artifact name: hesabkhane-debug-apk
+
+Data storage:
+- SharedPreferences, local to the app.
+- Android Auto Backup disabled.
+- No custom encryption in this version.
+
+A debug APK is suitable for direct installation and personal evaluation. A store release requires a private release signing key and a separate release build.
