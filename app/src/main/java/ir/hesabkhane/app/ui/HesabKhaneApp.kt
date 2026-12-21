@@ -284,16 +284,6 @@ fun HesabKhaneApp() {
         backupPassword = ""
     }
 
-    fun requestReminders() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            remindersEnabled = true
-            installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
-            message = "یادآور سررسید اقساط فعال شد."
-        }
-    }
-
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         remindersEnabled = granted
         if (granted) {
@@ -301,6 +291,16 @@ fun HesabKhaneApp() {
             message = "یادآور سررسید اقساط فعال شد."
         } else {
             message = "اجازهٔ اعلان داده نشد؛ یادآورهای گوشی فعال نشدند."
+        }
+    }
+
+    fun requestReminders() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            remindersEnabled = true
+            installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
+            message = "یادآور سررسید اقساط فعال شد."
         }
     }
 
