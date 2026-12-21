@@ -97,7 +97,12 @@ fun HesabKhaneApp() {
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var marketLoading by remember { mutableStateOf(false) }
     var marketError by remember { mutableStateOf<String?>(null) }
-    var remindersEnabled by rememberSaveable { mutableStateOf(false) }
+    var remindersEnabled by rememberSaveable {
+        mutableStateOf(
+            context.getSharedPreferences("hesabkhane_local", android.content.Context.MODE_PRIVATE)
+                .getBoolean("remindersEnabled", false)
+        )
+    }
 
     val income = entries.filter { it.isIncome }.sumOf { it.amount }
     val expense = entries.filterNot { it.isIncome }.sumOf { it.amount }
@@ -276,8 +281,13 @@ fun HesabKhaneApp() {
                     it.readText()
                 } ?: error("خواندن فایل پشتیبان ممکن نشد.")
                 val clear = BackupCrypto.decrypt(encrypted, backupPassword)
+                installments.forEach { InstallmentReminder.cancel(context, it.id) }
                 LocalFinanceStore.importBackup(context, clear)
                 reloadAllData()
+                if (remindersEnabled) {
+                    installments.filter { it.paidPeriods < it.totalPeriods }
+                        .forEach { InstallmentReminder.schedule(context, it) }
+                }
             }.onSuccess { message = "اطلاعات از پشتیبان بازیابی شد." }
                 .onFailure { message = it.message ?: "بازیابی ناموفق بود؛ رمز را بررسی کن." }
         }
@@ -286,6 +296,8 @@ fun HesabKhaneApp() {
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         remindersEnabled = granted
+        context.getSharedPreferences("hesabkhane_local", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("remindersEnabled", granted).apply()
         if (granted) {
             installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
             message = "یادآور سررسید اقساط فعال شد."
@@ -299,6 +311,8 @@ fun HesabKhaneApp() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             remindersEnabled = true
+            context.getSharedPreferences("hesabkhane_local", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("remindersEnabled", true).apply()
             installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
             message = "یادآور سررسید اقساط فعال شد."
         }
