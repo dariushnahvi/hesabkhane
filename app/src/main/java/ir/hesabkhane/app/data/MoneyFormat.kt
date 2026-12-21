@@ -19,10 +19,13 @@ object MoneyFormat {
     }
 
     fun formatToman(value: Long): String {
-        val safe = value.coerceAtLeast(0).toString()
-        val grouped = safe.reversed().chunked(3).joinToString(",").reversed()
-        return grouped.map { ch ->
+        val raw = value.toString()
+        val negative = raw.startsWith("-")
+        val digits = raw.removePrefix("-")
+        val grouped = digits.reversed().chunked(3).joinToString(",").reversed()
+        val formatted = grouped.map { ch ->
             if (ch in '0'..'9') PERSIAN_DIGITS[ch - '0'] else ch
         }.joinToString("")
+        return if (negative) "−$formatted" else formatted
     }
 }
