@@ -85,6 +85,7 @@ fun HesabKhaneApp() {
 
     var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME.name) }
     var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var showEntryDialog by rememberSaveable { mutableStateOf(false) }
     var showAccountDialog by rememberSaveable { mutableStateOf(false) }
     var showTransferDialog by rememberSaveable { mutableStateOf(false) }
@@ -138,12 +139,29 @@ fun HesabKhaneApp() {
         message = "تراکنش ذخیره شد."
     }
 
-    fun addAccount(name: String, type: String, openingBalance: Long) {
-        val account = FinanceAccount(UUID.randomUUID().toString(), name, type, openingBalance)
-        accounts.add(account)
+    fun saveAccount(name: String, type: String, openingBalance: Long) {
+        val editingId = editingAccountId
+        val index = editingId?.let { id -> accounts.indexOfFirst { it.id == id } } ?: -1
+        if (editingId != null) {
+            if (index < 0) {
+                message = "حساب موردنظر پیدا نشد؛ تغییرات ذخیره نشد."
+                editingAccountId = null
+                showAccountDialog = false
+                return
+            }
+            accounts[index] = accounts[index].copy(
+                name = name,
+                type = type,
+                openingBalance = openingBalance
+            )
+            message = "مشخصات حساب به‌روزرسانی شد."
+        } else {
+            accounts.add(FinanceAccount(UUID.randomUUID().toString(), name, type, openingBalance))
+            message = "حساب جدید اضافه شد."
+        }
         LocalFinanceStore.saveAccounts(context, accounts)
+        editingAccountId = null
         showAccountDialog = false
-        message = "حساب جدید اضافه شد."
     }
 
     fun addTransfer(fromId: String, toId: String, amount: Long, note: String) {
@@ -359,6 +377,7 @@ fun HesabKhaneApp() {
     }
 
     val editingEntry = editingEntryId?.let { id -> entries.firstOrNull { it.id == id } }
+    val editingAccount = editingAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
@@ -424,7 +443,8 @@ fun HesabKhaneApp() {
                         )
                         Screen.ACCOUNTS -> AccountsScreen(
                             accounts, accountBalances, transfers, accountsById,
-                            onAdd = { showAccountDialog = true },
+                            onAdd = { editingAccountId = null; showAccountDialog = true },
+                            onEdit = { editingAccountId = it.id; showAccountDialog = true },
                             onTransfer = { showTransferDialog = true }
                         )
                         Screen.MORE -> MoreScreen(
@@ -485,8 +505,9 @@ fun HesabKhaneApp() {
     }
     if (showAccountDialog) {
         AccountDialog(
-            onDismiss = { showAccountDialog = false },
-            onSave = { name, type, opening -> addAccount(name, type, opening) }
+            initial = editingAccount,
+            onDismiss = { showAccountDialog = false; editingAccountId = null },
+            onSave = { name, type, opening -> saveAccount(name, type, opening) }
         )
     }
     if (showTransferDialog) {

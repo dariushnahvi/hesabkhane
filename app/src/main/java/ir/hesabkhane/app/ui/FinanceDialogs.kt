@@ -130,16 +130,25 @@ fun EntryDialog(
 }
 
 @Composable
-fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Long) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf("cash") }
-    var opening by rememberSaveable { mutableStateOf("۰") }
+fun AccountDialog(
+    initial: FinanceAccount?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Long) -> Unit
+) {
+    var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var type by rememberSaveable(initial?.id) { mutableStateOf(initial?.type ?: "cash") }
+    var opening by rememberSaveable(initial?.id) {
+        mutableStateOf(initial?.openingBalance?.toString() ?: "۰")
+    }
     val parsed = MoneyFormat.parseToman(opening) ?: 0L
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن حساب") },
+        title = { Text(if (initial == null) "افزودن حساب" else "ویرایش حساب") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (initial != null) {
+                    Text("تغییر موجودی اولیه، ماندهٔ نهایی حساب را هم تغییر می‌دهد؛ تراکنش‌های قبلی حفظ می‌شوند.")
+                }
                 OutlinedTextField(name, { name = it }, label = { Text("نام حساب") }, singleLine = true)
                 Text("نوع حساب")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -156,7 +165,7 @@ fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Long) -> Unit)
         },
         confirmButton = {
             TextButton(onClick = { if (name.isNotBlank()) onSave(name.trim(), type, parsed) }, enabled = name.isNotBlank()) {
-                Text("افزودن")
+                Text(if (initial == null) "افزودن" else "ذخیره تغییرات")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }

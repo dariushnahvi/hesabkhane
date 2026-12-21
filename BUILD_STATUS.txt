@@ -1,4 +1,4 @@
-HesabKhane 0.5.0 (versionCode 6)
+HesabKhane 0.6.0 (versionCode 7)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -11,7 +11,7 @@ Compose compiler plugin: 2.4.20
 
 Implemented:
 - Persian RTL Jetpack Compose UI
-- Multiple cash, bank and wallet accounts
+- Multiple cash, bank and wallet accounts with account details and opening-balance editing
 - Per-account balances and opening balances
 - Income/expense create, edit and delete
 - Transfers between accounts with source-balance validation

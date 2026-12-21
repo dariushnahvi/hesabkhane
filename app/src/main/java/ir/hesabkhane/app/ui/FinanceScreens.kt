@@ -153,6 +153,7 @@ fun AccountsScreen(
     transfers: List<AccountTransfer>,
     accountsById: Map<String, FinanceAccount>,
     onAdd: () -> Unit,
+    onEdit: (FinanceAccount) -> Unit,
     onTransfer: () -> Unit
 ) {
     LazyColumn(
@@ -179,6 +180,7 @@ fun AccountsScreen(
                         Text("${MoneyFormat.formatToman(accountBalances[account.id] ?: account.openingBalance)}",
                             color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text("تومان", color = Muted, fontSize = 10.sp)
+                        TextButton(onClick = { onEdit(account) }) { Text("ویرایش حساب") }
                     }
                 }
             }
