@@ -29,12 +29,11 @@
 
 ## ساخت محلی
 
-برای ساخت محلی به JDK 17، Android SDK و Android Platform 37 نیاز است:
+برای ساخت محلی به JDK 17، Gradle 9.6، Android SDK و Android Platform 36 نیاز است. پس از نصب ابزارها، در ریشهٔ پروژه دستور زیر را اجرا کنید:
 
-- Linux/macOS: `./gradlew testDebugUnitTest assembleDebug`
-- Windows: `gradlew.bat testDebugUnitTest assembleDebug`
+`gradle clean assembleDebug`
 
-خروجی در مسیر `app/build/outputs/apk/debug/app-debug.apk` قرار می‌گیرد.
+خروجی در مسیر `app/build/outputs/apk/debug/app-debug.apk` قرار می‌گیرد. این دستور فقط APK را می‌سازد و آزمون خودکاری اجرا نمی‌کند.
 
 ## شناسهٔ برنامه
 
