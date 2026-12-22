@@ -233,33 +233,89 @@ object LocalFinanceStore {
         writeValue(context, "assets", array.toString())
     }
 
-    fun exportBackup(context: Context): String {
-        return JSONObject().apply {
-            put("format", "hesabkhane-backup")
-            put("version", 1)
-            put("createdAt", System.currentTimeMillis())
-            put("entries", JSONArray(readValue(context, "entries")))
-            put("goals", JSONArray(readValue(context, "goals")))
-            put("accounts", JSONArray(readValue(context, "accounts")))
-            put("transfers", JSONArray(readValue(context, "transfers")))
-            put("installments", JSONArray(readValue(context, "installments")))
-            put("assets", JSONArray(readValue(context, "assets")))
-        }.toString()
+    fun loadBudgets(context: Context): List<CategoryBudget> =
+        readArray(context, "budgets") { CategoryBudget(it.optString("id"),it.optString("category"),it.optLong("monthlyLimit")) }
+
+    fun saveBudgets(context: Context, budgets: List<CategoryBudget>) {
+        val array=JSONArray()
+        budgets.forEach { array.put(JSONObject().apply {
+            put("id",it.id); put("category",it.category); put("monthlyLimit",it.monthlyLimit)
+        }) }
+        writeValue(context,"budgets",array.toString())
     }
 
-    fun importBackup(context: Context, json: String) {
-        val root = JSONObject(json)
-        require(root.optString("format") == "hesabkhane-backup") {
-            "فایل پشتیبان حساب‌خانه معتبر نیست."
+    fun exportBackup(context: Context): String = JSONObject().apply {
+        put("format","hesabkhane-backup"); put("version",2); put("createdAt",System.currentTimeMillis())
+        listOf("entries","goals","accounts","transfers","installments","assets","budgets").forEach {
+            put(it,JSONArray(readValue(context,it)))
         }
-        require(root.optInt("version") == 1) {
-            "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود."
+    }.toString()
+
+    fun previewBackup(json:String):BackupPreview {
+        val root=JSONObject(json)
+        require(root.optString("format")=="hesabkhane-backup") { "فایل پشتیبان حساب‌خانه معتبر نیست." }
+        require(root.optInt("version") in 1..2) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود." }
+        val required=listOf("entries","goals","accounts","transfers","installments","assets")
+        val arrays=required.associateWith { key ->
+            root.optJSONArray(key) ?: throw IllegalArgumentException("بخش «$key» در پشتیبان وجود ندارد.")
         }
-        val keys = listOf("entries", "goals", "accounts", "transfers", "installments", "assets")
-        val restored = keys.associateWith { key ->
-            root.optJSONArray(key)?.toString() ?: "[]"
+        val accounts=arrays.getValue("accounts")
+        require(accounts.length()>0) { "پشتیبان باید دست‌کم یک حساب داشته باشد." }
+        val accountIds=mutableSetOf<String>()
+        for(i in 0 until accounts.length()) {
+            val item=accounts.getJSONObject(i); val id=item.optString("id")
+            require(id.isNotBlank() && accountIds.add(id) && item.optString("name").isNotBlank() &&
+                item.optLong("openingBalance")>=0L) { "اطلاعات یکی از حساب‌ها نامعتبر است." }
         }
-        writeValues(context, restored)
+        val entryIds=mutableSetOf<String>()
+        for(i in 0 until arrays.getValue("entries").length()) {
+            val item=arrays.getValue("entries").getJSONObject(i)
+            require(item.optString("id").isNotBlank() && entryIds.add(item.optString("id")) &&
+                item.optString("title").isNotBlank() && item.optLong("amount")>0L &&
+                accountIds.contains(item.optString("accountId","cash-default"))) { "اطلاعات یکی از تراکنش‌ها نامعتبر است." }
+        }
+        for(i in 0 until arrays.getValue("transfers").length()) {
+            val item=arrays.getValue("transfers").getJSONObject(i)
+            val from=item.optString("fromAccountId"); val to=item.optString("toAccountId")
+            require(item.optLong("amount")>0L &&
+                (accountIds.contains(from)||from.startsWith("saving:")) &&
+                (accountIds.contains(to)||to.startsWith("saving:"))) { "اطلاعات یکی از انتقال‌ها نامعتبر است." }
+        }
+        for(i in 0 until arrays.getValue("installments").length()) {
+            val item=arrays.getValue("installments").getJSONObject(i)
+            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
+                item.optLong("totalAmount")>0L && item.optInt("totalPeriods")>0 &&
+                item.optLong("paidAmount",0L) in 0L..item.optLong("totalAmount") &&
+                accountIds.contains(item.optString("accountId","cash-default"))) {
+                "اطلاعات یکی از برنامه‌های اقساط نامعتبر است."
+            }
+        }
+        for(key in listOf("goals","assets")) for(i in 0 until arrays.getValue(key).length()) {
+            val item=arrays.getValue(key).getJSONObject(i)
+            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank()) { "اطلاعات بخش $key ناقص است." }
+            if(key=="goals") require(item.optLong("targetAmount")>0L &&
+                item.optLong("savedAmount") in 0L..item.optLong("targetAmount")) { "مبلغ یکی از هدف‌ها نامعتبر است." }
+            if(key=="assets") require(item.optLong("estimatedValue")>=0L) { "ارزش یکی از دارایی‌ها نامعتبر است." }
+        }
+        val budgets=root.optJSONArray("budgets") ?: JSONArray()
+        val seen=mutableSetOf<String>()
+        for(i in 0 until budgets.length()) {
+            val item=budgets.getJSONObject(i); val category=item.optString("category").trim().lowercase()
+            require(category.isNotBlank() && item.optLong("monthlyLimit")>0L && seen.add(category)) {
+                "یکی از بودجه‌ها تکراری یا نامعتبر است."
+            }
+        }
+        return BackupPreview(root.optLong("createdAt",System.currentTimeMillis()),accounts.length(),
+            arrays.getValue("entries").length(),arrays.getValue("goals").length(),
+            arrays.getValue("transfers").length(),arrays.getValue("installments").length(),
+            arrays.getValue("assets").length(),budgets.length())
+    }
+
+    fun importBackup(context:Context,json:String) {
+        previewBackup(json)
+        val root=JSONObject(json)
+        val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets")
+        writeValues(context,keys.associateWith { root.optJSONArray(it)?.toString() ?: "[]" })
     }
 
     private fun <T> readArray(context: Context, key: String, mapper: (JSONObject) -> T): List<T> {
