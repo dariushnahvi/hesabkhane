@@ -39,6 +39,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.AccountTransfer
+import ir.hesabkhane.app.data.BankProfile
+import ir.hesabkhane.app.data.BankAccountLink
+import ir.hesabkhane.app.data.BankCard
+import ir.hesabkhane.app.data.BankSmsRecord
+import ir.hesabkhane.app.data.BankSmsSettings
+import ir.hesabkhane.app.data.BankSmsKind
+import ir.hesabkhane.app.data.BankSmsStatus
+import ir.hesabkhane.app.data.BankSmsUnit
+import ir.hesabkhane.app.data.BankSmsTransferPair
+import ir.hesabkhane.app.data.BankSmsProcessor
+import ir.hesabkhane.app.data.SmsInboxRepository
+import ir.hesabkhane.app.data.BankPatternRegistry
+import ir.hesabkhane.app.data.BankSmsParser
+import ir.hesabkhane.app.data.TransactionReconciliationEngine
 import ir.hesabkhane.app.data.CategoryBudget
 import ir.hesabkhane.app.data.BillReminder
 import ir.hesabkhane.app.data.RecurringTransaction
@@ -86,11 +100,16 @@ private enum class Screen(val title: String, val mark: String) {
     RECURRING("تکرارشونده", "↻"),
     BILLS("قبض‌ها", "▣"),
     CATEGORIES("دسته‌بندی‌ها", "☷"),
-    SETTINGS("تنظیمات", "⚙")
+    SETTINGS("تنظیمات", "⚙"),
+    BANK_SMS("پیامک بانکی", "▤")
 }
 
 @Composable
-fun HesabKhaneApp() {
+fun HesabKhaneApp(
+    sharedSmsSender: String? = null,
+    sharedSmsText: String? = null,
+    onSharedSmsConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
@@ -105,6 +124,12 @@ fun HesabKhaneApp() {
     val recurringRules = remember { mutableStateListOf<RecurringTransaction>().apply { addAll(LocalFinanceStore.loadRecurringTransactions(context)) } }
     val bills = remember { mutableStateListOf<BillReminder>().apply { addAll(LocalFinanceStore.loadBillReminders(context)) } }
     val customCategories = remember { mutableStateListOf<String>().apply { addAll(LocalFinanceStore.loadCustomCategories(context)) } }
+    val bankProfiles = remember { mutableStateListOf<BankProfile>().apply { addAll(LocalFinanceStore.loadBankProfiles(context)) } }
+    val bankAccountLinks = remember { mutableStateListOf<BankAccountLink>().apply { addAll(LocalFinanceStore.loadBankAccountLinks(context)) } }
+    val bankCards = remember { mutableStateListOf<BankCard>().apply { addAll(LocalFinanceStore.loadBankCards(context)) } }
+    val bankSmsRecords = remember { mutableStateListOf<BankSmsRecord>().apply { addAll(LocalFinanceStore.loadBankSmsRecords(context)) } }
+    val bankBalanceHistory = remember { mutableStateListOf<ir.hesabkhane.app.data.BankBalanceHistory>().apply { addAll(LocalFinanceStore.loadBankBalanceHistory(context)) } }
+    var bankSmsSettings by remember { mutableStateOf(LocalFinanceStore.loadBankSmsSettings(context)) }
     var userSettings by remember { mutableStateOf(LocalFinanceStore.loadUserSettings(context)) }
     val marketRates = remember { mutableStateListOf<MarketRate>() }
     MoneyFormat.configure(userSettings.currencyUnit, userSettings.hideAmounts)
@@ -130,6 +155,8 @@ fun HesabKhaneApp() {
     var editingBillId by rememberSaveable { mutableStateOf<String?>(null) }
     var showPinSetupDialog by rememberSaveable { mutableStateOf(false) }
     var showPinRemoveDialog by rememberSaveable { mutableStateOf(false) }
+    var showSmsPermissionDisclosure by rememberSaveable { mutableStateOf(false) }
+    var pendingBankAdjustment by remember { mutableStateOf<Pair<BankAccountLink,Long>?>(null) }
     var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var hasEntered by rememberSaveable { mutableStateOf(false) }
@@ -188,6 +215,17 @@ fun HesabKhaneApp() {
         bills.addAll(LocalFinanceStore.loadBillReminders(context))
         customCategories.clear()
         customCategories.addAll(LocalFinanceStore.loadCustomCategories(context))
+        bankProfiles.clear()
+        bankProfiles.addAll(LocalFinanceStore.loadBankProfiles(context))
+        bankAccountLinks.clear()
+        bankAccountLinks.addAll(LocalFinanceStore.loadBankAccountLinks(context))
+        bankCards.clear()
+        bankCards.addAll(LocalFinanceStore.loadBankCards(context))
+        bankSmsRecords.clear()
+        bankSmsRecords.addAll(LocalFinanceStore.loadBankSmsRecords(context))
+        bankBalanceHistory.clear()
+        bankBalanceHistory.addAll(LocalFinanceStore.loadBankBalanceHistory(context))
+        bankSmsSettings = LocalFinanceStore.loadBankSmsSettings(context)
         userSettings = LocalFinanceStore.loadUserSettings(context)
         MoneyFormat.configure(userSettings.currencyUnit,userSettings.hideAmounts)
         DateDisplay.usePersianCalendar = userSettings.usePersianCalendar
@@ -648,6 +686,217 @@ fun HesabKhaneApp() {
         customCategories.removeAll{it==value}
         LocalFinanceStore.saveCustomCategories(context,customCategories)
         message="دسته‌بندی حذف شد؛ تراکنش‌های قبلی بدون تغییر باقی می‌مانند."
+    }
+
+    fun addBankProfile(name:String,code:String,patterns:String) {
+        if(bankProfiles.any{it.bankName.equals(name,true)}) {
+            message="این بانک قبلاً تعریف شده است."
+            return
+        }
+        val profile=BankProfile(UUID.randomUUID().toString(),name,code,patterns,true)
+        bankProfiles.add(profile)
+        LocalFinanceStore.saveBankProfiles(context,bankProfiles)
+        message="بانک اضافه شد."
+    }
+
+    fun addBankAccountLink(bankId:String,financeId:String,title:String,masked:String) {
+        if(bankProfiles.none{it.id==bankId} || accounts.none{it.id==financeId}) {
+            message="بانک یا حساب دفتر معتبر نیست."
+            return
+        }
+        if(bankAccountLinks.any{it.financeAccountId==financeId}) {
+            message="این حساب دفتر قبلاً به یک حساب بانکی متصل شده است. برای چند کارت، کارت جدید اضافه کن."
+            return
+        }
+        if(title.isBlank()) { message="عنوان حساب بانکی را وارد کن."; return }
+        bankAccountLinks.add(BankAccountLink(UUID.randomUUID().toString(),bankId,financeId,title,masked))
+        LocalFinanceStore.saveBankAccountLinks(context,bankAccountLinks)
+        message="حساب بانکی به حساب دفتر متصل شد."
+    }
+
+    fun addBankCard(linkId:String,last4:String,title:String) {
+        if(bankAccountLinks.none{it.id==linkId} || !last4.matches(Regex("[0-9]{4}")) || title.isBlank()) {
+            message="اطلاعات کارت معتبر نیست؛ فقط چهار رقم آخر لازم است."
+            return
+        }
+        if(bankCards.any{it.bankAccountId==linkId && it.lastFourDigits==last4 && it.active}) {
+            message="این کارت قبلاً به همین حساب متصل شده است."
+            return
+        }
+        bankCards.add(BankCard(UUID.randomUUID().toString(),linkId,last4,"•••• •••• •••• $last4",title,true))
+        LocalFinanceStore.saveBankCards(context,bankCards)
+        message="کارت به حساب بانکی متصل شد."
+    }
+
+    fun refreshBankSmsData() {
+        bankSmsRecords.clear()
+        bankSmsRecords.addAll(LocalFinanceStore.loadBankSmsRecords(context))
+        bankAccountLinks.clear()
+        bankAccountLinks.addAll(LocalFinanceStore.loadBankAccountLinks(context))
+        bankBalanceHistory.clear()
+        bankBalanceHistory.addAll(LocalFinanceStore.loadBankBalanceHistory(context))
+    }
+
+    fun ignoreBankSms(record:BankSmsRecord) {
+        BankSmsProcessor.updateRecord(context,record.copy(status=BankSmsStatus.IGNORED,note="به درخواست کاربر نادیده گرفته شد."))
+        refreshBankSmsData()
+        message="پیامک نادیده گرفته شد."
+    }
+
+    fun deleteBankSms(record:BankSmsRecord) {
+        BankSmsProcessor.deleteRecord(context,record.id)
+        refreshBankSmsData()
+        message="رکورد پیامک حذف شد."
+    }
+
+    fun updateReportedBankBalance(record:BankSmsRecord,unit:BankSmsUnit,linkId:String) {
+        val link=bankAccountLinks.firstOrNull{it.id==linkId}
+        if(link==null) { message="حساب بانکی متصل پیدا نشد."; return }
+        val error=BankSmsProcessor.recordBankBalance(context,record,link,unit)
+        if(error!=null) message=error else message="موجودی اعلام‌شدهٔ بانک ذخیره شد؛ ماندهٔ دفتر تغییر نکرد."
+        refreshBankSmsData()
+    }
+
+    fun registerBankSms(record:BankSmsRecord,unit:BankSmsUnit,linkId:String,atmToWallet:Boolean,destinationAccountId:String?) {
+        val link=bankAccountLinks.firstOrNull{it.id==linkId}
+        val financeAccount=link?.let{bankLink->accounts.firstOrNull{it.id==bankLink.financeAccountId}}
+        if(link==null||financeAccount==null) { message="حساب بانکی به حساب دفتر متصل نشده است."; return }
+        if(record.status==BankSmsStatus.REGISTERED) { message="این پیامک قبلاً ثبت شده است."; return }
+        if(record.kind in setOf(BankSmsKind.FAILED,BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,
+                BankSmsKind.SECURITY_CODE,BankSmsKind.BALANCE)) {
+            message="این پیامک تراکنش قابل ثبت ندارد؛ موجودی بانک مسیر جداگانه دارد."
+            return
+        }
+        val rawAmount=record.amount ?: run { message="مبلغ تراکنش در پیامک پیدا نشد."; return }
+        val amount=BankSmsParser.toToman(rawAmount,unit)
+        if(amount==null||amount<=0L) { message="مبلغ یا واحد پول پیامک معتبر نیست."; return }
+        val transactionAt=record.transactionAt ?: record.receivedAt
+        val normalizedRecord=record.copy(matchedBankAccountId=link.id)
+        if(record.kind in setOf(BankSmsKind.REFUND,BankSmsKind.REVERSAL)) {
+            val candidates=entries.filter {
+                !it.isIncome && it.accountId==financeAccount.id && it.createdAt<=transactionAt &&
+                    it.amount>=amount && (transactionAt-it.createdAt)<=90L*24L*60L*60L*1000L
+            }
+            if(candidates.size!=1) {
+                BankSmsProcessor.updateRecord(context,normalizedRecord.copy(
+                    status=BankSmsStatus.SUSPICIOUS,
+                    note=if(candidates.isEmpty()) "هزینهٔ اصلی برای برگشت پیدا نشد؛ ثبت خودکار انجام نشد."
+                        else "چند هزینهٔ احتمالی پیدا شد؛ اتصال دستی به هزینهٔ اصلی لازم است."
+                ))
+                refreshBankSmsData()
+                message="برگشت وجه به هزینهٔ اصلی با اطمینان کافی متصل نشد؛ هیچ درآمدی ثبت نشد."
+                return
+            }
+            val original=candidates.single()
+            val remainder=original.amount-amount
+            if(remainder>0L) {
+                val index=entries.indexOfFirst{it.id==original.id}
+                if(index>=0) entries[index]=original.copy(amount=remainder)
+            } else entries.removeAll{it.id==original.id}
+            LocalFinanceStore.saveEntries(context,entries)
+            BankSmsProcessor.updateRecord(context,normalizedRecord.copy(
+                status=BankSmsStatus.REGISTERED,reversalOfEntryId=original.id,
+                note="به هزینهٔ اصلی متصل شد؛ مبلغ هزینه به اندازهٔ برگشت وجه اصلاح شد."
+            ))
+            refreshBankSmsData()
+            message="برگشت وجه به هزینهٔ اصلی متصل و مبلغ هزینه اصلاح شد؛ درآمد ساختگی ثبت نشد."
+            return
+        }
+        if(record.kind==BankSmsKind.ATM_WITHDRAWAL && atmToWallet) {
+            val destination=accounts.firstOrNull{it.id==destinationAccountId && (it.type=="cash"||it.type=="wallet")}
+            if(destination==null) { message="یک کیف پول یا حساب نقدی برای مقصد انتخاب کن."; return }
+            if(amount>calculateAccountBalance(financeAccount,entries,transfers)) {
+                message="موجودی دفتر حساب مبدأ برای ثبت انتقال کافی نیست."; return
+            }
+            val transfer=AccountTransfer(UUID.randomUUID().toString(),financeAccount.id,destination.id,amount,
+                "برداشت خودپرداز و انتقال به کیف پول",transactionAt)
+            transfers.add(0,transfer)
+            LocalFinanceStore.saveTransfers(context,transfers)
+            BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
+                linkedTransferId=transfer.id,note="برداشت نقدی به کیف پول منتقل شد."))
+            refreshBankSmsData()
+            message="انتقال از حساب بانکی به کیف پول ثبت شد."
+            return
+        }
+        if(record.kind !in setOf(BankSmsKind.PURCHASE,BankSmsKind.WITHDRAWAL,BankSmsKind.TRANSFER_OUT,
+                BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN,BankSmsKind.ATM_WITHDRAWAL,BankSmsKind.BANK_FEE)) {
+            message="نوع پیامک هنوز برای ثبت مالی پشتیبانی نمی‌شود."; return
+        }
+        val isIncome=record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)
+        if(!isIncome && amount>calculateAccountBalance(financeAccount,entries,transfers)) {
+            message="موجودی دفتر برای ثبت این برداشت کافی نیست؛ ماندهٔ بانکی را جداگانه بررسی کن."
+            return
+        }
+        val category=when(record.kind) {
+            BankSmsKind.PURCHASE -> "خرید و پرداخت"
+            BankSmsKind.WITHDRAWAL -> "برداشت"
+            BankSmsKind.TRANSFER_OUT -> "انتقال پرداختی"
+            BankSmsKind.DEPOSIT -> "واریز"
+            BankSmsKind.TRANSFER_IN -> "دریافت انتقال"
+            BankSmsKind.ATM_WITHDRAWAL -> "برداشت نقدی"
+            BankSmsKind.BANK_FEE -> "کارمزد بانکی"
+            else -> "تراکنش بانکی"
+        }
+        val entry=FinanceEntry(UUID.randomUUID().toString(),"پیامک بانکی: $category",amount,isIncome,category,
+            transactionAt,financeAccount.id)
+        entries.add(0,entry)
+        LocalFinanceStore.saveEntries(context,entries)
+        BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
+            linkedFinanceEntryId=entry.id,note="پس از تأیید کاربر در دفتر مالی ثبت شد."))
+        refreshBankSmsData()
+        message="تراکنش پیامک بانکی در دفتر مالی ثبت شد."
+    }
+
+    fun confirmInternalBankTransfer(pair:BankSmsTransferPair) {
+        val sourceLink=bankAccountLinks.firstOrNull{it.id==pair.sourceBankAccountId}
+        val destinationLink=bankAccountLinks.firstOrNull{it.id==pair.destinationBankAccountId}
+        if(sourceLink==null||destinationLink==null||sourceLink.financeAccountId==destinationLink.financeAccountId) {
+            message="حساب مبدأ یا مقصد انتقال داخلی معتبر نیست."; return
+        }
+        val source=accounts.firstOrNull{it.id==sourceLink.financeAccountId}
+        if(source==null||pair.amountToman>calculateAccountBalance(source,entries,transfers)) {
+            message="موجودی دفتر حساب مبدأ برای انتقال کافی نیست؛ مانده را بررسی کن."; return
+        }
+        val transfer=AccountTransfer(UUID.randomUUID().toString(),sourceLink.financeAccountId,
+            destinationLink.financeAccountId,pair.amountToman,"انتقال داخلی تطبیق‌شده از پیامک‌های بانکی",
+            maxOf(pair.outgoing.transactionAt?:pair.outgoing.receivedAt,pair.incoming.transactionAt?:pair.incoming.receivedAt))
+        transfers.add(0,transfer)
+        LocalFinanceStore.saveTransfers(context,transfers)
+        val rows=LocalFinanceStore.loadBankSmsRecords(context).map { record ->
+            if(record.id==pair.outgoing.id||record.id==pair.incoming.id) record.copy(
+                status=BankSmsStatus.REGISTERED,linkedTransferId=transfer.id,
+                matchedBankAccountId=if(record.id==pair.outgoing.id) sourceLink.id else destinationLink.id,
+                note="در قالب یک انتقال داخلی واحد ثبت شد."
+            ) else record
+        }
+        LocalFinanceStore.saveBankSmsRecords(context,rows)
+        refreshBankSmsData()
+        message="دو پیامک در قالب یک انتقال داخلی ثبت شدند؛ درآمد و هزینهٔ جدا ساخته نشد."
+    }
+
+    fun applyBankBalanceAdjustment(link:BankAccountLink,difference:Long) {
+        val account=accounts.firstOrNull{it.id==link.financeAccountId}
+        if(account==null||difference==0L) { message="حساب برای اصلاح مغایرت پیدا نشد."; return }
+        val entry=FinanceEntry(UUID.randomUUID().toString(),
+            "اصلاح مغایرت موجودی بانکی: " + link.accountTitle,kotlin.math.abs(difference),
+            difference>0L,"اصلاح موجودی بانکی",System.currentTimeMillis(),account.id)
+        entries.add(0,entry)
+        LocalFinanceStore.saveEntries(context,entries)
+        val index=bankAccountLinks.indexOfFirst{it.id==link.id}
+        if(index>=0) bankAccountLinks[index]=bankAccountLinks[index].copy(lastReconciledAt=System.currentTimeMillis())
+        LocalFinanceStore.saveBankAccountLinks(context,bankAccountLinks)
+        pendingBankAdjustment=null
+        message="رویداد اصلاح مغایرت در دفتر ثبت شد."
+    }
+
+    suspend fun scanBankInbox() {
+        if(!SmsInboxRepository.hasReadPermission(context)) {
+            message="مجوز خواندن صندوق پیامک داده نشده است؛ می‌توانی همچنان از Share استفاده کنی."
+            return
+        }
+        runCatching { withContext(Dispatchers.IO) { SmsInboxRepository.scanLatest(context,200) } }
+            .onSuccess { count->refreshBankSmsData();message="$count پیامک جدید به دستیار اضافه شد." }
+            .onFailure { message=it.message?:"خواندن صندوق پیامک ناموفق بود." }
     }
 
     suspend fun refreshRates() {
