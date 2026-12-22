@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -37,6 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.AccountTransfer
 import ir.hesabkhane.app.data.CategoryBudget
+import ir.hesabkhane.app.data.BillReminder
+import ir.hesabkhane.app.data.RecurringTransaction
+import ir.hesabkhane.app.data.UserSettings
+import ir.hesabkhane.app.data.MoneyFormat
+import ir.hesabkhane.app.data.DateDisplay
+import ir.hesabkhane.app.data.PinSecurity
 import ir.hesabkhane.app.data.BackupPreview
 import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.BackupCrypto
@@ -48,6 +55,10 @@ import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MarketRatesRepository
 import ir.hesabkhane.app.data.SavingGoal
 import ir.hesabkhane.app.reminders.InstallmentReminder
+import ir.hesabkhane.app.reminders.BillReminderScheduler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,7 +80,11 @@ private enum class Screen(val title: String, val mark: String) {
     ASSETS("دارایی‌ها", "◇"),
     MARKET("نرخ بازار", "↗"),
     BUDGETS("بودجه‌بندی", "▤"),
-    CASHFLOW("جریان نقدی", "⌁")
+    CASHFLOW("جریان نقدی", "⌁"),
+    RECURRING("تکرارشونده", "↻"),
+    BILLS("قبض‌ها", "▣"),
+    CATEGORIES("دسته‌بندی‌ها", "☷"),
+    SETTINGS("تنظیمات", "⚙")
 }
 
 @Composable
@@ -85,7 +100,13 @@ fun HesabKhaneApp() {
     val installments = remember { mutableStateListOf<InstallmentPlan>().apply { addAll(LocalFinanceStore.loadInstallments(context)) } }
     val assets = remember { mutableStateListOf<AssetItem>().apply { addAll(LocalFinanceStore.loadAssets(context)) } }
     val budgets = remember { mutableStateListOf<CategoryBudget>().apply { addAll(LocalFinanceStore.loadBudgets(context)) } }
+    val recurringRules = remember { mutableStateListOf<RecurringTransaction>().apply { addAll(LocalFinanceStore.loadRecurringTransactions(context)) } }
+    val bills = remember { mutableStateListOf<BillReminder>().apply { addAll(LocalFinanceStore.loadBillReminders(context)) } }
+    val customCategories = remember { mutableStateListOf<String>().apply { addAll(LocalFinanceStore.loadCustomCategories(context)) } }
+    var userSettings by remember { mutableStateOf(LocalFinanceStore.loadUserSettings(context)) }
     val marketRates = remember { mutableStateListOf<MarketRate>() }
+    MoneyFormat.configure(userSettings.currencyUnit, userSettings.hideAmounts)
+    DateDisplay.usePersianCalendar = userSettings.usePersianCalendar
 
     var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME.name) }
     var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -94,15 +115,26 @@ fun HesabKhaneApp() {
     var showAccountDialog by rememberSaveable { mutableStateOf(false) }
     var showTransferDialog by rememberSaveable { mutableStateOf(false) }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var editingGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var contributionGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var withdrawalGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
     var editingInstallmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAssetDialog by rememberSaveable { mutableStateOf(false) }
+    var editingAssetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRecurringDialog by rememberSaveable { mutableStateOf(false) }
+    var editingRecurringId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBillDialog by rememberSaveable { mutableStateOf(false) }
+    var editingBillId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPinSetupDialog by rememberSaveable { mutableStateOf(false) }
+    var showPinRemoveDialog by rememberSaveable { mutableStateOf(false) }
+    var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
+    var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
+    var pinError by rememberSaveable { mutableStateOf<String?>(null) }
     var showBudgetDialog by rememberSaveable { mutableStateOf(false) }
     var editingBudgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var csvExportType by rememberSaveable { mutableStateOf("entries") }
-    var pendingBackupJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     var pendingBackupPreview by remember { mutableStateOf<BackupPreview?>(null) }
     var showRestoreConfirmation by rememberSaveable { mutableStateOf(false) }
     var showBackupPasswordDialog by rememberSaveable { mutableStateOf(false) }
@@ -145,6 +177,16 @@ fun HesabKhaneApp() {
         assets.addAll(LocalFinanceStore.loadAssets(context))
         budgets.clear()
         budgets.addAll(LocalFinanceStore.loadBudgets(context))
+        recurringRules.clear()
+        recurringRules.addAll(LocalFinanceStore.loadRecurringTransactions(context))
+        bills.clear()
+        bills.addAll(LocalFinanceStore.loadBillReminders(context))
+        customCategories.clear()
+        customCategories.addAll(LocalFinanceStore.loadCustomCategories(context))
+        userSettings = LocalFinanceStore.loadUserSettings(context)
+        MoneyFormat.configure(userSettings.currencyUnit,userSettings.hideAmounts)
+        DateDisplay.usePersianCalendar = userSettings.usePersianCalendar
+        pinConfigured = PinSecurity.isConfigured(context)
     }
 
     fun saveEntry(entry: FinanceEntry) {
