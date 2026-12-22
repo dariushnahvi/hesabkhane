@@ -813,9 +813,7 @@ fun HesabKhaneApp(
         if(record.kind==BankSmsKind.ATM_WITHDRAWAL && atmToWallet) {
             val destination=accounts.firstOrNull{it.id==destinationAccountId && (it.type=="cash"||it.type=="wallet")}
             if(destination==null) { message="یک کیف پول یا حساب نقدی برای مقصد انتخاب کن."; return }
-            if(amount>calculateAccountBalance(financeAccount,entries,transfers)) {
-                message="موجودی دفتر حساب مبدأ برای ثبت انتقال کافی نیست."; return
-            }
+            val ledgerBefore=calculateAccountBalance(financeAccount,entries,transfers)
             val transfer=AccountTransfer(UUID.randomUUID().toString(),financeAccount.id,destination.id,amount,
                 "برداشت خودپرداز و انتقال به کیف پول",transactionAt)
             transfers.add(0,transfer)
@@ -823,7 +821,9 @@ fun HesabKhaneApp(
             BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
                 linkedTransferId=transfer.id,note="برداشت نقدی به کیف پول منتقل شد."))
             refreshBankSmsData()
-            message="انتقال از حساب بانکی به کیف پول ثبت شد."
+            message=if(amount>ledgerBefore)
+                "انتقال واقعی به کیف پول ثبت شد؛ دفتر پیش از آن موجودی کافی نداشت و مغایرت قابل تطبیق است."
+                else "انتقال از حساب بانکی به کیف پول ثبت شد."
             return
         }
         if(record.kind !in setOf(BankSmsKind.PURCHASE,BankSmsKind.WITHDRAWAL,BankSmsKind.TRANSFER_OUT,
@@ -831,10 +831,8 @@ fun HesabKhaneApp(
             message="نوع پیامک هنوز برای ثبت مالی پشتیبانی نمی‌شود."; return
         }
         val isIncome=record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)
-        if(!isIncome && amount>calculateAccountBalance(financeAccount,entries,transfers)) {
-            message="موجودی دفتر برای ثبت این برداشت کافی نیست؛ ماندهٔ بانکی را جداگانه بررسی کن."
-            return
-        }
+        val ledgerBefore=calculateAccountBalance(financeAccount,entries,transfers)
+        val ledgerWasInsufficient=!isIncome && amount>ledgerBefore
         val category=when(record.kind) {
             BankSmsKind.PURCHASE -> "خرید و پرداخت"
             BankSmsKind.WITHDRAWAL -> "برداشت"
@@ -852,7 +850,9 @@ fun HesabKhaneApp(
         BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
             linkedFinanceEntryId=entry.id,note="پس از تأیید کاربر در دفتر مالی ثبت شد."))
         refreshBankSmsData()
-        message="تراکنش پیامک بانکی در دفتر مالی ثبت شد."
+        message=if(ledgerWasInsufficient)
+            "تراکنش واقعی پس از تأیید ثبت شد؛ دفتر پیش از آن موجودی کافی نداشت و مغایرت قابل تطبیق است."
+            else "تراکنش پیامک بانکی در دفتر مالی ثبت شد."
     }
 
     fun confirmInternalBankTransfer(pair:BankSmsTransferPair) {
@@ -862,9 +862,8 @@ fun HesabKhaneApp(
             message="حساب مبدأ یا مقصد انتقال داخلی معتبر نیست."; return
         }
         val source=accounts.firstOrNull{it.id==sourceLink.financeAccountId}
-        if(source==null||pair.amountToman>calculateAccountBalance(source,entries,transfers)) {
-            message="موجودی دفتر حساب مبدأ برای انتقال کافی نیست؛ مانده را بررسی کن."; return
-        }
+        if(source==null) { message="حساب دفتر مبدأ پیدا نشد."; return }
+        val ledgerBefore=calculateAccountBalance(source,entries,transfers)
         val transfer=AccountTransfer(UUID.randomUUID().toString(),sourceLink.financeAccountId,
             destinationLink.financeAccountId,pair.amountToman,"انتقال داخلی تطبیق‌شده از پیامک‌های بانکی",
             maxOf(pair.outgoing.transactionAt?:pair.outgoing.receivedAt,pair.incoming.transactionAt?:pair.incoming.receivedAt))
@@ -879,7 +878,9 @@ fun HesabKhaneApp(
         }
         LocalFinanceStore.saveBankSmsRecords(context,rows)
         refreshBankSmsData()
-        message="دو پیامک در قالب یک انتقال داخلی ثبت شدند؛ درآمد و هزینهٔ جدا ساخته نشد."
+        message=if(pair.amountToman>ledgerBefore)
+            "انتقال داخلی واقعی ثبت شد؛ ماندهٔ دفتر مبدأ پیش از آن کافی نبود و مغایرت قابل تطبیق است."
+            else "دو پیامک در قالب یک انتقال داخلی ثبت شدند؛ درآمد و هزینهٔ جدا ساخته نشد."
     }
 
     fun applyBankBalanceAdjustment(link:BankAccountLink,difference:Long) {
