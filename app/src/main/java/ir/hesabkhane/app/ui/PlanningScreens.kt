@@ -1,0 +1,92 @@
+package ir.hesabkhane.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.hesabkhane.app.data.BackupPreview
+import ir.hesabkhane.app.data.CategoryBudget
+import ir.hesabkhane.app.data.FinanceEntry
+import ir.hesabkhane.app.data.MoneyFormat
+import java.util.Calendar
+
+@Composable
+fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:()->Unit,
+    onEdit:(CategoryBudget)->Unit,onDelete:(CategoryBudget)->Unit) {
+    val first=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }.timeInMillis
+    val spentRows=entries.filter{!it.isIncome&&it.createdAt>=first}
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("بودجه‌بندی ماهانه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Text("هزینهٔ این ماه: ${MoneyFormat.formatToman(spentRows.sumOf{it.amount})} تومان",fontSize=12.sp,color=Color.Gray)
+            Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف بودجهٔ دسته‌بندی")}
+        }
+        if(budgets.isEmpty()) item { Text("هنوز بودجه‌ای تعریف نشده است. برای هر دسته‌بندی سقف هزینه تعیین کن.",modifier=Modifier.padding(18.dp)) }
+        items(budgets,key={it.id}) { budget ->
+            val spent=spentRows.filter{it.category.equals(budget.category,true)}.sumOf{it.amount}
+            val ratio=spent.toDouble()/budget.monthlyLimit
+            val tone=if(ratio>=1)Color(0xFFC34A4A) else if(ratio>=.8)Color(0xFFC18A27) else Color(0xFF176B55)
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(budget.category,fontWeight=FontWeight.Bold)
+                        Text(if(ratio>=1)"عبور از سقف" else if(ratio>=.8)"نزدیک سقف" else "در محدوده",color=tone,fontSize=11.sp)
+                    }
+                    Text("${MoneyFormat.formatToman(spent)} از ${MoneyFormat.formatToman(budget.monthlyLimit)} تومان",fontSize=12.sp)
+                    LinearProgressIndicator(progress={ratio.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=tone)
+                    if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatToman(spent-budget.monthlyLimit)} تومان بیشتر از بودجه خرج شده."
+                        else "${MoneyFormat.formatToman(budget.monthlyLimit-spent)} تومان تا سقف باقی مانده.",color=tone,fontSize=11.sp)
+                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=Color.Red)} }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CategoryBudgetDialog(initial:CategoryBudget?,categories:List<String>,onDismiss:()->Unit,onSave:(String,Long)->Unit) {
+    var category by rememberSaveable(initial?.id){mutableStateOf(initial?.category.orEmpty())}
+    var amount by rememberSaveable(initial?.id){mutableStateOf(initial?.monthlyLimit?.toString().orEmpty())}
+    val parsed=MoneyFormat.parseToman(amount)
+    AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"بودجهٔ جدید" else "ویرایش بودجه")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
+            Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=Color.Gray)
+            OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به تومان")},singleLine=true)
+        }},
+        confirmButton={TextButton(onClick={if(category.isNotBlank()&&parsed!=null&&parsed>0)onSave(category.trim(),parsed)},
+            enabled=category.isNotBlank()&&parsed!=null&&parsed>0){Text("ذخیره")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
+}
+
+@Composable
+fun BackupRestorePreviewDialog(preview:BackupPreview,onDismiss:()->Unit,onConfirm:()->Unit) {
+    AlertDialog(onDismissRequest=onDismiss,title={Text("پیش‌نمایش بازیابی")},
+        text={Text(preview.asPersianText(),fontSize=13.sp)},
+        confirmButton={TextButton(onClick=onConfirm){Text("تأیید و جایگزینی اطلاعات")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
+}
