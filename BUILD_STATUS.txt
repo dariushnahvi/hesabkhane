@@ -1,60 +1,45 @@
-HesabKhane 1.0.0 (versionCode 11)
+HesabKhane 1.1.0 (versionCode 12)
 Application ID: ir.hesabkhane.app
-Build type: installable debug APK
+Build target: installable debug APK
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
 Android Gradle Plugin: 9.4.1
 Gradle: 9.6.0
 Compose BOM: 2026.04.01
-Compose compiler plugin: 2.4.20
 
-Implemented:
-- Persian RTL Jetpack Compose interface with adaptive launcher icon and themed splash background
-- Multiple cash, bank and wallet accounts with editing and opening-balance management
-- Income/expense create, edit, delete, search and date/account/type filters
-- Consistent Jalali/Gregorian date setting
-- Transfers between accounts with source-balance validation
-- Savings goals, deposits, partial withdrawals and source-aware refunds on goal deletion
-- Installment plans with real linked expense entries and consistent edit/delete handling
-- Assets with quantity and estimated value; asset editing
-- Savings-goal editing while preserving saved amount
-- Monthly category budgets with 80% warning and exceeded-limit status
-- Arbitrary-period reports and comparison against the previous equal-length period
-- Six-month cashflow trend
-- CSV export for transactions, accounts, assets, installment payments and report summaries
-- Recurring transactions with explicit user confirmation before each ledger entry
-- Bill/debt reminders with notification, one-day snooze, payment registration and monthly repeat
-- Custom categories surfaced in relevant financial forms
-- Settings for Toman/Rial display, Jalali/Gregorian dates, amount concealment and reminders
-- PIN lock (6-12 digits), PBKDF2-HMAC-SHA256 verifier, constant-time comparison and escalating failed-attempt lockout
-- Local bill reminder scheduling restored after device reboot
-- Backup format v3; accepts legacy versions 1 and 2, validates content and references, previews counts and requires confirmation before replacement
-- AES-256-GCM encrypted local finance data with Android Keystore
-- Password-encrypted portable .hkb backup using AES-256-GCM and PBKDF2
-- Legacy plaintext local-data migration
-- Free-market rate display with source and updated time
-- Persian privacy policy and Persian store listing draft
+Bank SMS assistant:
+- Share text/plain entry point from Android messaging apps; works without READ_SMS.
+- Optional READ_SMS inbox scan and RECEIVE_SMS live receiver after clear consent.
+- All SMS parsing is local; no SMS body is sent to any server.
+- OTP/security SMS bodies are not persisted; full card numbers are not stored; only last four digits are used.
+- Generic classifier/parser for Persian, Arabic and English digits, Toman/Rial and transaction/balance separation.
+- Bank profiles for Mellat, Melli, Saderat, Tejarat, Sepah, Pasargad, Saman and Keshavarzi aliases; not a claim that every bank-specific message template has been verified.
+- Separate bank, bank account link and bank card models; card edit and activate/deactivate support.
+- SHA-256 message fingerprint prevents duplicate import.
+- Explicit user confirmation before transaction entry.
+- Internal transfer suggestion requires unique reciprocal match; one internal AccountTransfer is created after approval.
+- ATM withdrawal can be entered as cash expense or transferred into a cash/wallet account.
+- Refund/reversal adjusts a uniquely matched original expense; uncertain matches remain suspicious.
+- Ledger balance remains independent from latest reported/available/blocked bank snapshot.
+- Older bank balance messages cannot overwrite newer snapshot; history is saved.
+- Reconciliation adjustments are explicit ledger events.
+- SMS records, bank mappings, cards and balance history are stored in encrypted local storage and backup v4; restore supports backup versions 1-3.
 
-Market data:
-- Source: https://nerkhara.com/en/api/
-- Market rates are free-market data, not official Central Bank quotes or trade guarantees.
+Existing financial features:
+- Multiple accounts, transactions, savings, installments, assets, budgets, reports, recurring entries, bill reminders, settings, PIN, local AES-GCM storage and encrypted .hkb backup.
+
+Permissions and distribution:
+- READ_SMS and RECEIVE_SMS are declared but optional at runtime. Direct SMS functions may require Google Play restricted-permission declaration/review. Share remains available without those permissions.
+- App does not request the default SMS role.
 
 Build workflow:
-- Debug APK built with clean assembleDebug; automated tests intentionally not run.
-- When all four signing secrets exist, CI builds signed Release APK and AAB.
-- Debug and release artifacts are uploaded for 30 days.
-- Documentation-only changes do not trigger builds.
+- Debug APK built with clean assembleDebug.
+- APK existence and artifact upload are checked.
+- Automated tests intentionally not run.
+- Signed Release APK/AAB requires the four release secrets; keystore is not committed.
 
-Privacy:
-- Local encrypted financial storage; no cloud sync.
-- Android Auto Backup disabled.
-- CSV exports are unencrypted and must be kept private.
-- App PIN is an access-control layer; it does not replace the encrypted backup password.
-
-Publication dependencies:
-- Debug APK can be distributed for evaluation.
-- Signed release APK/AAB requires: HESABKHANE_KEYSTORE_BASE64, HESABKHANE_STORE_PASSWORD, HESABKHANE_KEY_ALIAS, HESABKHANE_KEY_PASSWORD.
-- Do not commit the private release keystore to this public repository.
-- Real-device compatibility, notification, PIN and restore review remains manual; no real-device result is claimed.
-- Screenshots and final store submission remain to be completed by the publisher.
+Known limitations:
+- Bank-specific message templates require real, redacted samples and validation. Generic alias/parser is not verified for all formats.
+- No automated tests or real-device validation are claimed.
+- Release signature and Play Console SMS declaration/approval remain publisher tasks.
