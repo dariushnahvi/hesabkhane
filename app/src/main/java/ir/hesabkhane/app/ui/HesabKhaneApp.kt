@@ -957,6 +957,18 @@ fun HesabKhaneApp(
         backupPassword=""
     }
 
+    val bankSmsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val readGranted = grants[Manifest.permission.READ_SMS] == true || SmsInboxRepository.hasReadPermission(context)
+        val receiveGranted = grants[Manifest.permission.RECEIVE_SMS] == true || SmsInboxRepository.hasReceivePermission(context)
+        bankSmsSettings = bankSmsSettings.copy(inboxScanEnabled=readGranted,liveReceiveEnabled=receiveGranted)
+        LocalFinanceStore.saveBankSmsSettings(context,bankSmsSettings)
+        message = when {
+            readGranted && receiveGranted -> "دسترسی خواندن و دریافت پیامک فعال شد؛ پردازش فقط روی گوشی انجام می‌شود."
+            readGranted -> "خواندن صندوق پیامک فعال شد؛ دریافت زنده فعال نشد."
+            else -> "دسترسی پیامک داده نشد؛ ورود با Share همچنان فعال است."
+        }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         remindersEnabled = granted
         context.getSharedPreferences("hesabkhane_local", android.content.Context.MODE_PRIVATE)
@@ -992,8 +1004,22 @@ fun HesabKhaneApp(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(sharedSmsText,sharedSmsSender) {
+        if(!sharedSmsText.isNullOrBlank()) {
+            val imported = withContext(Dispatchers.IO) {
+                BankSmsProcessor.importMessage(context,sharedSmsSender ?: "اشتراک‌گذاری پیامک",sharedSmsText)
+            }
+            refreshBankSmsData()
+            currentScreen = Screen.BANK_SMS.name
+            message = if(imported==null) "این پیامک قبلاً وارد شده است؛ رکورد تکراری ساخته نشد."
+                else "پیامک به‌صورت محلی تحلیل شد؛ برای ثبت مالی، جزئیات را بررسی و تأیید کن."
+            onSharedSmsConsumed()
+        }
+    }
+
     LaunchedEffect(currentScreen) {
         if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
+        if (currentScreen == Screen.BANK_SMS.name) refreshBankSmsData()
     }
 
     BackHandler(enabled = !hasEntered || isLocked || currentScreen != Screen.HOME.name) {
@@ -1021,7 +1047,7 @@ fun HesabKhaneApp(
                     NavigationBar(containerColor = Color.White) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -1109,6 +1135,29 @@ fun HesabKhaneApp(
                             customCategories,
                             onAdd={addCustomCategory(it)},
                             onDelete={removeCustomCategory(it)}
+                        )
+                        Screen.BANK_SMS -> BankSmsAssistantScreen(
+                            records=bankSmsRecords,
+                            banks=bankProfiles,
+                            bankLinks=bankAccountLinks,
+                            cards=bankCards,
+                            financeAccounts=accounts,
+                            ledgerBalances=accountBalances,
+                            readPermission=SmsInboxRepository.hasReadPermission(context),
+                            receivePermission=SmsInboxRepository.hasReceivePermission(context),
+                            liveReceiveEnabled=bankSmsSettings.liveReceiveEnabled,
+                            onScanInbox={scope.launch{scanBankInbox()}},
+                            onRequestSmsPermissions={showSmsPermissionDisclosure=true},
+                            onAddBank={name,code,patterns->addBankProfile(name,code,patterns)},
+                            onAddBankLink={bankId,financeId,title,masked->addBankAccountLink(bankId,financeId,title,masked)},
+                            onAddCard={linkId,last4,title->addBankCard(linkId,last4,title)},
+                            onReview={},
+                            onIgnore={ignoreBankSms(it)},
+                            onDelete={deleteBankSms(it)},
+                            onRegister={record,unit,linkId,atmToWallet,destination->registerBankSms(record,unit,linkId,atmToWallet,destination)},
+                            onUpdateBalance={record,unit,linkId->updateReportedBankBalance(record,unit,linkId)},
+                            onConfirmPair={confirmInternalBankTransfer(it)},
+                            onAdjust={link,delta->pendingBankAdjustment=link to delta}
                         )
                         Screen.SETTINGS -> SettingsScreen(
                             settings=userSettings,remindersEnabled=remindersEnabled,pinEnabled=pinConfigured,
@@ -1269,6 +1318,26 @@ fun HesabKhaneApp(
         )
     }
 
+
+    if(showSmsPermissionDisclosure) androidx.compose.material3.AlertDialog(
+        onDismissRequest={showSmsPermissionDisclosure=false},
+        title={Text("اجازهٔ دسترسی به پیامک‌ها")},
+        text={Text("در صورت موافقت، حساب‌خانه برای اسکن پیامک‌های صندوق ورودی و دریافت پیامک‌های جدید مجوزهای READ_SMS و RECEIVE_SMS را درخواست می‌کند. پیامک‌ها فقط روی گوشی پردازش می‌شوند؛ متن رمزهای پویا ذخیره نمی‌شود و هیچ متن پیامکی به سرور ارسال نمی‌شود. این قابلیت اختیاری است و ممکن است برای انتشار در Google Play نیازمند اظهار و تأیید جداگانه باشد. ورود از طریق Share بدون این مجوزها همیشه در دسترس است.")},
+        confirmButton={androidx.compose.material3.TextButton(onClick={
+            showSmsPermissionDisclosure=false
+            bankSmsPermissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS,Manifest.permission.RECEIVE_SMS))
+        }){Text("موافقم و ادامه")}},
+        dismissButton={androidx.compose.material3.TextButton(onClick={showSmsPermissionDisclosure=false}){Text("فعلاً نه")}}
+    )
+    pendingBankAdjustment?.let { (link,delta) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest={pendingBankAdjustment=null},
+            title={Text("ثبت رویداد اصلاح مغایرت")},
+            text={Text("اختلاف موجودی حساب «" + link.accountTitle + "» برابر " + MoneyFormat.formatToman(delta) + " " + MoneyFormat.currencyLabel() + " است. با تأیید، یک تراکنش مستقل و قابل پیگیری در دفتر ثبت می‌شود؛ مقدار موجودی به‌صورت مخفیانه تغییر نمی‌کند.")},
+            confirmButton={androidx.compose.material3.TextButton(onClick={applyBankBalanceAdjustment(link,delta)}){Text("تأیید و ثبت رویداد")}},
+            dismissButton={androidx.compose.material3.TextButton(onClick={pendingBankAdjustment=null}){Text("انصراف")}}
+        )
+    }
 
     if(showRestoreConfirmation && pendingBackupPreview!=null) BackupRestorePreviewDialog(
         preview=pendingBackupPreview!!,
