@@ -21,7 +21,7 @@ object PinSecurity {
 
     fun setPin(context:Context,pin:String) {
         val normalized=MoneyFormat.normalizeDigits(pin)
-        require(normalized.length in 4..12 && normalized.all(Char::isDigit)) { "PIN باید ۴ تا ۱۲ رقم باشد." }
+        require(normalized.length in 6..12 && normalized.all(Char::isDigit)) { "PIN باید ۶ تا ۱۲ رقم باشد." }
         val salt=ByteArray(16).also(SecureRandom()::nextBytes)
         val hash=derive(normalized,salt)
         context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
