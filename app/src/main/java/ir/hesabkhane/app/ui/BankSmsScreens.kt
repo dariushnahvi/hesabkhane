@@ -41,6 +41,7 @@ import ir.hesabkhane.app.data.BankAccountLink
 import ir.hesabkhane.app.data.BankCard
 import ir.hesabkhane.app.data.BankProfile
 import ir.hesabkhane.app.data.BankSmsConfidence
+import ir.hesabkhane.app.data.BankPatternRegistry
 import ir.hesabkhane.app.data.BankSmsKind
 import ir.hesabkhane.app.data.BankSmsRecord
 import ir.hesabkhane.app.data.BankSmsStatus
