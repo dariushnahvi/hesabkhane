@@ -398,8 +398,7 @@ object LocalFinanceStore {
         for(index in 0 until goals.length()) {
             val item=goals.getJSONObject(index)
             require(item.optString("title").isNotBlank() && item.optLong("targetAmount")>0L &&
-                item.optLong("savedAmount") in 0L..item.optLong("targetAmount") &&
-                accountIds.contains(item.optString("accountId","cash-default"))) {
+                item.optLong("savedAmount") in 0L..item.optLong("targetAmount")) {
                 "اطلاعات یکی از هدف‌های پس‌انداز نامعتبر است."
             }
         }
@@ -408,7 +407,7 @@ object LocalFinanceStore {
         for(index in 0 until assets.length()) {
             val item=assets.getJSONObject(index)
             require(item.optString("title").isNotBlank() && item.optString("kind").isNotBlank() &&
-                item.optString("quantity").isNotBlank() && item.optLong("estimatedValue")>=0L) {
+                item.optLong("estimatedValue")>=0L) {
                 "اطلاعات یکی از دارایی‌ها نامعتبر است."
             }
         }
