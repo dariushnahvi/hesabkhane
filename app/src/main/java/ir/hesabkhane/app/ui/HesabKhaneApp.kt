@@ -1071,7 +1071,7 @@ fun HesabKhaneApp() {
             } else pinRemoveError=pinFailureMessage(context,"PIN واردشده درست نیست.")
         }
     )
-    if(!hasEntered || isLocked) WelcomeLoginScreen(
+    if((!hasEntered || isLocked) && !showPinSetupDialog) WelcomeLoginScreen(
         pinEnabled=pinConfigured,
         error=pinError,
         onUnlock={pin->
