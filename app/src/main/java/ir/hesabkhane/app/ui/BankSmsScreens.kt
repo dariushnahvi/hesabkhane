@@ -229,7 +229,7 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
             }
             Text(record.kind.label() + " · فرستنده: " + record.sender,fontSize=10.sp,color=SmsMuted)
             record.amount?.let {
-                val value=if(record.amountUnit==BankSmsUnit.RIAL) it/10 else it
+                val value=ir.hesabkhane.app.data.BankSmsParser.toToman(it,record.amountUnit) ?: it
                 Text(MoneyFormat.formatToman(value) + " " + record.amountUnit.label(),
                     fontWeight=FontWeight.Bold,color=SmsGreen,fontSize=14.sp)
             }
@@ -382,20 +382,23 @@ private fun BankSmsReviewDialog(
             Text(record.rawText.ifBlank{record.note},fontSize=11.sp,color=SmsMuted)
             Text("سطح اطمینان: " + record.confidence.label(),fontSize=10.sp,
                 color=if(record.confidence==BankSmsConfidence.HIGH)SmsGreen else SmsAmber)
+            val hasBalance=record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null
             if(record.amount!=null) {
-                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(record.amount,unit) ?: record.amount) + " " + unit.label(),fontWeight=FontWeight.Bold)
+                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatToman(amountInToman ?: record.amount) + " " + unit.label(),fontWeight=FontWeight.Bold)
+            }
+            if(record.amount!=null||hasBalance) {
                 Text("واحد پول را تأیید کن:",fontSize=10.sp,color=SmsMuted)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     RadioButton(selected=unit==BankSmsUnit.TOMAN,onClick={unit=BankSmsUnit.TOMAN});Text("تومان")
                     RadioButton(selected=unit==BankSmsUnit.RIAL,onClick={unit=BankSmsUnit.RIAL});Text("ریال")
                 }
-                if(amountInToman==null) Text("برای تبدیل ریال به تومان، مبلغ باید مضرب ۱۰ باشد.",color=SmsRed,fontSize=10.sp)
+                if(record.amount!=null&&amountInToman==null) Text("برای تبدیل ریال به تومان، مبلغ باید مضرب ۱۰ باشد.",color=SmsRed,fontSize=10.sp)
             }
-            if(record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null) {
+            if(hasBalance) {
                 Text("موجودی بانک از مبلغ تراکنش جداست.",fontWeight=FontWeight.SemiBold,fontSize=11.sp)
-                record.reportedBalance?.let{Text("موجودی: " + MoneyFormat.formatToman(it) + " " + unit.label(),fontSize=10.sp)}
-                record.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatToman(it) + " " + unit.label(),fontSize=10.sp)}
-                record.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatToman(it) + " " + unit.label(),fontSize=10.sp)}
+                record.reportedBalance?.let{Text("موجودی: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
+                record.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
+                record.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
             }
             OutlinedButton(onClick={linkMenu=true},modifier=Modifier.fillMaxWidth()){Text(selectedLink?.accountTitle ?: "انتخاب حساب بانکی")}
             DropdownMenu(expanded=linkMenu,onDismissRequest={linkMenu=false}) {
