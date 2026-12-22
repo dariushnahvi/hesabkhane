@@ -1,6 +1,17 @@
 package ir.hesabkhane.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import ir.hesabkhane.app.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -397,4 +408,129 @@ fun PinVerifyDialog(error:String?=null,onDismiss:()->Unit,onVerify:(String)->Uni
         }},
         confirmButton={TextButton(onClick={onVerify(MoneyFormat.normalizeDigits(pin))},enabled=pin.isNotBlank()){Text("تأیید")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
+}
+
+
+@Composable
+fun WelcomeLoginScreen(
+    pinEnabled:Boolean,
+    error:String?,
+    onUnlock:(String)->Unit,
+    onEnter:()->Unit,
+    onSetupPin:()->Unit
+) {
+    var pin by rememberSaveable { mutableStateOf("") }
+    androidx.compose.material3.MaterialTheme(
+        colorScheme=androidx.compose.material3.lightColorScheme(
+            primary=Color(0xFF176B55),
+            onPrimary=Color.White,
+            background=Color(0xFFF2F6F3),
+            surface=Color.White,
+            onSurface=Color(0xFF202A26)
+        )
+    ) {
+        Column(
+            modifier=Modifier.fillMaxSize().background(Color(0xFFF2F6F3)),
+            horizontalAlignment=Alignment.CenterHorizontally
+        ) {
+            LazyColumn(
+                modifier=Modifier.fillMaxSize(),
+                contentPadding=PaddingValues(start=20.dp,top=22.dp,end=20.dp,bottom=28.dp),
+                verticalArrangement=Arrangement.spacedBy(14.dp),
+                horizontalAlignment=Alignment.CenterHorizontally
+            ) {
+                item {
+                    androidx.compose.foundation.layout.Box(
+                        modifier=Modifier.fillMaxWidth().height(350.dp).clip(RoundedCornerShape(28.dp))
+                    ) {
+                        Image(
+                            painter=painterResource(id=R.drawable.login_portrait),
+                            contentDescription="تصویر صفحهٔ ورود حساب‌خانه",
+                            modifier=Modifier.fillMaxSize(),
+                            contentScale=ContentScale.Crop
+                        )
+                        androidx.compose.foundation.layout.Box(
+                            modifier=Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    colors=listOf(Color.Transparent,Color(0x990E241B)),
+                                    startY=130f
+                                )
+                            )
+                        )
+                        Column(
+                            modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
+                            verticalArrangement=Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("حساب‌خانه",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                            Text("مدیریت مالی شخصی، ساده و مطمئن",color=Color.White.copy(alpha=.9f),fontSize=12.sp)
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        modifier=Modifier.fillMaxWidth(),
+                        colors=CardDefaults.cardColors(containerColor=Color.White),
+                        shape=RoundedCornerShape(24.dp),
+                        elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
+                    ) {
+                        Column(
+                            modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=22.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(11.dp)
+                        ) {
+                            Text("به حساب‌خانه خوش آمدید",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color(0xFF202A26))
+                            Text("دفتر مالی شما برای یک شروع منظم‌تر",fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center)
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier=Modifier.fillMaxWidth(.35f),
+                                color=Color(0xFFD8B66C),
+                                thickness=2.dp
+                            )
+                            Text("تقدیم به دوست عزیز و مهربانم",fontSize=13.sp,color=Color(0xFF6D746F))
+                            Text("دکتر سید علی نحوی",fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color(0xFF176B55))
+                            androidx.compose.material3.HorizontalDivider(
+                                modifier=Modifier.fillMaxWidth(),
+                                color=Color(0xFFE9EEEA)
+                            )
+                            if(pinEnabled) {
+                                Text("برای ورود، رمز PIN خود را وارد کنید.",fontSize=12.sp,color=RoutineMuted)
+                                OutlinedTextField(
+                                    value=pin,
+                                    onValueChange={pin=it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(12)},
+                                    label={Text("رمز ورود")},
+                                    singleLine=true,
+                                    modifier=Modifier.fillMaxWidth(),
+                                    visualTransformation=PasswordVisualTransformation(),
+                                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword)
+                                )
+                                if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp,textAlign=TextAlign.Center)
+                                Button(
+                                    onClick={onUnlock(MoneyFormat.normalizeDigits(pin))},
+                                    enabled=pin.isNotBlank(),
+                                    modifier=Modifier.fillMaxWidth()
+                                ) { Text("ورود امن به حساب‌خانه") }
+                            } else {
+                                Text(
+                                    "اطلاعات مالی شما روی همین دستگاه نگه‌داری می‌شود.",
+                                    fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center
+                                )
+                                Button(onClick=onEnter,modifier=Modifier.fillMaxWidth()) {
+                                    Text("ورود به حساب‌خانه")
+                                }
+                                TextButton(onClick=onSetupPin) {
+                                    Text("پیش از ورود، قفل PIN تنظیم کنم")
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        "حریم خصوصی شما مهم است؛ داده‌های مالی به‌صورت محلی و رمزگذاری‌شده نگه‌داری می‌شوند.",
+                        color=RoutineMuted,fontSize=10.sp,textAlign=TextAlign.Center,
+                        modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp)
+                    )
+                }
+            }
+        }
+    }
 }
