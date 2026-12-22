@@ -402,10 +402,19 @@ object LocalFinanceStore {
         require(settings.optString("currencyUnit","toman") in listOf("toman","rial")) {
             "واحد پول پشتیبان نامعتبر است."
         }
-        return BackupPreview(root.optLong("createdAt",System.currentTimeMillis()),accounts.length(),
-            arrays.getValue("entries").length(),arrays.getValue("goals").length(),
-            arrays.getValue("transfers").length(),arrays.getValue("installments").length(),
-            arrays.getValue("assets").length(),budgets.length())
+        return BackupPreview(
+            createdAt=root.optLong("createdAt",System.currentTimeMillis()),
+            accountCount=accounts.length(),
+            entryCount=arrays.getValue("entries").length(),
+            goalCount=arrays.getValue("goals").length(),
+            transferCount=arrays.getValue("transfers").length(),
+            installmentCount=arrays.getValue("installments").length(),
+            assetCount=arrays.getValue("assets").length(),
+            budgetCount=budgets.length(),
+            recurringCount=recurring.length(),
+            billCount=bills.length(),
+            customCategoryCount=categories.length()
+        )
     }
 
     fun importBackup(context:Context,json:String) {
