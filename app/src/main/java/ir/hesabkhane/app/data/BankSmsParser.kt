@@ -220,14 +220,16 @@ object BankSmsParser {
 
 object BankAccountMatcher {
     fun match(record: BankSmsRecord, links: List<BankAccountLink>, cards: List<BankCard>): String? {
-        val cardMatches = if (record.lastFourDigits.isNullOrBlank()) emptyList() else {
-            cards.filter { it.active && it.lastFourDigits == record.lastFourDigits }
-                .mapNotNull { card -> links.firstOrNull {
+        if (!record.lastFourDigits.isNullOrBlank()) {
+            val matchingCards = cards.filter { it.active && it.lastFourDigits == record.lastFourDigits }
+            val cardMatches = matchingCards.mapNotNull { card ->
+                links.firstOrNull {
                     it.id == card.bankAccountId && (record.bankId.isNullOrBlank() || it.bankId == record.bankId)
-                }?.id }.distinct()
+                }?.id
+            }.distinct()
+            if (cardMatches.size == 1) return cardMatches.single()
+            if (cardMatches.size > 1 || matchingCards.isNotEmpty()) return null
         }
-        if (cardMatches.size == 1) return cardMatches.single()
-        if (cardMatches.size > 1) return null
         return links.filter { it.bankId == record.bankId }.map { it.id }.distinct().singleOrNull()
     }
 }
