@@ -1,4 +1,4 @@
-HesabKhane 0.8.0 (versionCode 10)
+HesabKhane 1.0.0 (versionCode 11)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -10,60 +10,51 @@ Compose BOM: 2026.04.01
 Compose compiler plugin: 2.4.20
 
 Implemented:
-- Persian RTL Jetpack Compose UI
-- Multiple cash, bank and wallet accounts with account details and opening-balance editing
-- Per-account balances and opening balances
-- Income/expense create, edit and delete with custom transaction date
-- Transaction search by title/category
-- Transaction filters by income/expense, account, quick periods and a custom start/end date range
-- Consistent Jalali date display for transactions, transfers and installment due dates
+- Persian RTL Jetpack Compose interface with adaptive launcher icon and themed splash background
+- Multiple cash, bank and wallet accounts with editing and opening-balance management
+- Income/expense create, edit, delete, search and date/account/type filters
+- Consistent Jalali/Gregorian date setting
 - Transfers between accounts with source-balance validation
-- Savings goals with account-to-goal transfers, partial withdrawals to a selected account and net source-account refunds on goal deletion
-- Monthly, all-time and category expense summaries
-- Installment/debt plans linked to a payment account
-- Every installment payment is recorded as an expense, linked to its plan and deducted from that account balance
-- Editing/deleting linked installment payments keeps the plan paid amount and count in sync
-- Editing installment plan amount, period count, payment account and next due date without reducing already-paid amounts
-- Optional Android due-date reminders
-- Asset list with quantities and estimated values
-- Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
-- CSV export for transactions, accounts, assets, installment payments and summary reports
-- Monthly category budgets with threshold warnings
-- Arbitrary date-range reports and equal-length period comparisons
-- Backup validation and preview before explicit restore confirmation
-- Internal savings transfers are excluded from the visible account-to-account transfer history
-- AES-256-GCM at-rest encryption for local finance data with an Android Keystore key
-- Backward-compatible one-time migration of existing plaintext local data
-- Password-protected AES-256-GCM backup using PBKDF2
-- Strict Toman input parsing; decimal/sign characters are rejected rather than silently stripped
-- Legacy installment plans migrate their paid amount from the existing paid-period count
-- Persian and Arabic-Indic digit input and formatting
-- Local storage; core finance functions work offline
+- Savings goals, deposits, partial withdrawals and source-aware refunds on goal deletion
+- Installment plans with real linked expense entries and consistent edit/delete handling
+- Assets with quantity and estimated value; asset editing
+- Savings-goal editing while preserving saved amount
+- Monthly category budgets with 80% warning and exceeded-limit status
+- Arbitrary-period reports and comparison against the previous equal-length period
+- Six-month cashflow trend
+- CSV export for transactions, accounts, assets, installment payments and report summaries
+- Recurring transactions with explicit user confirmation before each ledger entry
+- Bill/debt reminders with notification, one-day snooze, payment registration and monthly repeat
+- Custom categories surfaced in relevant financial forms
+- Settings for Toman/Rial display, Jalali/Gregorian dates, amount concealment and reminders
+- PIN lock (6-12 digits), PBKDF2-HMAC-SHA256 verifier, constant-time comparison and escalating failed-attempt lockout
+- Local bill reminder scheduling restored after device reboot
+- Backup format v3; accepts legacy versions 1 and 2, validates content and references, previews counts and requires confirmation before replacement
+- AES-256-GCM encrypted local finance data with Android Keystore
+- Password-encrypted portable .hkb backup using AES-256-GCM and PBKDF2
+- Legacy plaintext local-data migration
+- Free-market rate display with source and updated time
+- Persian privacy policy and Persian store listing draft
 
 Market data:
 - Source: https://nerkhara.com/en/api/
-- Keyless JSON API, approximately 10-minute refresh cadence.
-- Attribution and each quote's updated time are shown in the app.
-- Free-market readings, not official Central Bank quotes or trade guarantees.
+- Market rates are free-market data, not official Central Bank quotes or trade guarantees.
 
 Build workflow:
-- Builds the debug APK; no automated tests are run.
-- Builds and uploads a signed release APK only when all four private signing secrets are configured.
-- Verifies that the APK exists and is non-empty.
-- Publishes artifact hesabkhane-debug-apk for 30 days.
-- Documentation-only changes do not trigger a build.
-- New pushes replace/cancel older in-progress builds on the same branch.
+- Debug APK built with clean assembleDebug; automated tests intentionally not run.
+- When all four signing secrets exist, CI builds signed Release APK and AAB.
+- Debug and release artifacts are uploaded for 30 days.
+- Documentation-only changes do not trigger builds.
 
-Storage and privacy:
-- App data stored locally in SharedPreferences.
-- No app-to-cloud finance data sync.
+Privacy:
+- Local encrypted financial storage; no cloud sync.
 - Android Auto Backup disabled.
-- Finance records are encrypted at rest with AES-256-GCM; the key is stored in Android Keystore.
-- Existing plaintext records are migrated to encrypted storage on first access after upgrade.
-- Exported .hkb backup is encrypted with AES-256-GCM; password is required to restore.
-- CSV exports are plaintext and should be protected as sensitive documents.
+- CSV exports are unencrypted and must be kept private.
+- App PIN is an access-control layer; it does not replace the encrypted backup password.
 
-Release notes:
-- The debug APK is signed with the CI runner's temporary debug key and is for direct use/evaluation.
-- Configure the four GitHub Actions secrets (HESABKHANE_KEYSTORE_BASE64, HESABKHANE_STORE_PASSWORD, HESABKHANE_KEY_ALIAS, HESABKHANE_KEY_PASSWORD) to create a consistently signed release APK.
-- No private signing key is committed to the public repository.
+Publication dependencies:
+- Debug APK can be distributed for evaluation.
+- Signed release APK/AAB requires: HESABKHANE_KEYSTORE_BASE64, HESABKHANE_STORE_PASSWORD, HESABKHANE_KEY_ALIAS, HESABKHANE_KEY_PASSWORD.
+- Do not commit the private release keystore to this public repository.
+- Real-device compatibility, notification, PIN and restore review remains manual; no real-device result is claimed.
+- Screenshots and final store submission remain to be completed by the publisher.
