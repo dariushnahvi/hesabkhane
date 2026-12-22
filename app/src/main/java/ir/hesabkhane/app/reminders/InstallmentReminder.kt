@@ -101,5 +101,8 @@ class RestoreInstallmentRemindersReceiver : BroadcastReceiver() {
         LocalFinanceStore.loadInstallments(context)
             .filter { it.paidPeriods < it.totalPeriods && it.nextDueAt > System.currentTimeMillis() }
             .forEach { InstallmentReminder.schedule(context, it) }
+        LocalFinanceStore.loadBillReminders(context)
+            .filter { !it.paid }
+            .forEach { BillReminderScheduler.schedule(context, it) }
     }
 }
