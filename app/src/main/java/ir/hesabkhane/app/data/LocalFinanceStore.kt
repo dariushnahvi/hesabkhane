@@ -291,14 +291,19 @@ object LocalFinanceStore {
         writeValue(context,"customCategories",array.toString())
     }
 
-    fun loadUserSettings(context:Context):UserSettings = runCatching {
-        val item=JSONObject(readValue(context,"userSettings"))
-        UserSettings(
+    fun loadUserSettings(context:Context):UserSettings {
+        val item=runCatching { JSONObject(readValue(context,"userSettings")) }.getOrNull()
+        if(item==null) {
+            val defaults=UserSettings()
+            saveUserSettings(context,defaults)
+            return defaults
+        }
+        return UserSettings(
             currencyUnit=item.optString("currencyUnit","toman"),
             usePersianCalendar=item.optBoolean("usePersianCalendar",true),
             hideAmounts=item.optBoolean("hideAmounts",false)
         )
-    }.getOrDefault(UserSettings())
+    }
 
     fun saveUserSettings(context:Context,settings:UserSettings) {
         val item=JSONObject().apply {
