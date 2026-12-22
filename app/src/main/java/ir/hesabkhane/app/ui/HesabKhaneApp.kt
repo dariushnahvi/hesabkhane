@@ -498,7 +498,7 @@ fun HesabKhaneApp() {
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if(uri!=null) runCatching {
             val names=accounts.associate{it.id to it.name}
-            val rows:List<List<String>>=when(csvExportType) {
+            val rows: List<List<String>> = when (csvExportType) {
                 "accounts"->buildList { add(listOf("نام حساب","نوع","موجودی اولیه","موجودی فعلی"));accounts.forEach{add(listOf(it.name,it.type,it.openingBalance.toString(),calculateAccountBalance(it,entries,transfers).toString()))} }
                 "assets"->buildList { add(listOf("نام دارایی","نوع","مقدار","ارزش تخمینی","یادداشت"));assets.forEach{add(listOf(it.title,it.kind,it.quantity,it.estimatedValue.toString(),it.note))} }
                 "installments"->buildList { add(listOf("عنوان","حساب","مبلغ","تاریخ"));entries.filter{it.installmentPlanId!=null}.forEach{add(listOf(it.title,names[it.accountId].orEmpty(),it.amount.toString(),it.createdAt.toString()))} }
@@ -786,7 +786,8 @@ fun HesabKhaneApp() {
             }
         )
     }
-}
+
+
     if(showRestoreConfirmation && pendingBackupPreview!=null) BackupRestorePreviewDialog(
         preview=pendingBackupPreview!!,
         onDismiss={showRestoreConfirmation=false;pendingBackupJson=null;pendingBackupPreview=null},
@@ -804,8 +805,7 @@ fun HesabKhaneApp() {
             pendingBackupPreview=null
         }
     )
-
-
+}
 private fun savingsAccountId(goalId: String): String = "saving:$goalId"
 
 private data class SavingsDepositLot(
