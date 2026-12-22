@@ -91,3 +91,21 @@ data class BackupPreview(
     ).joinToString("\\n",prefix="تاریخ ساخت: "+
         java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale("fa")).format(java.util.Date(createdAt))+"\\n")
 }
+
+
+data class RecurringTransaction(
+    val id:String,val title:String,val amount:Long,val isIncome:Boolean,
+    val category:String,val accountId:String,val intervalDays:Int,val nextDueAt:Long,val active:Boolean=true
+)
+
+data class BillReminder(
+    val id:String,val title:String,val amount:Long,val dueAt:Long,val accountId:String,
+    val category:String="قبض و بدهی",val repeatMonthly:Boolean=false,
+    val paid:Boolean=false,val snoozedUntil:Long=0L
+)
+
+data class UserSettings(
+    val currencyUnit:String="toman",
+    val usePersianCalendar:Boolean=true,
+    val hideAmounts:Boolean=false
+)
