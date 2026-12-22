@@ -1037,7 +1037,8 @@ fun HesabKhaneApp() {
             pendingBackupJson=null
             pendingBackupPreview=null
         }
-    )    if(showPinSetupDialog) PinSetupDialog(
+    )
+    if(showPinSetupDialog) PinSetupDialog(
         pinEnabled=pinConfigured,
         onDismiss={showPinSetupDialog=false},
         onSave={newPin,currentPin->
