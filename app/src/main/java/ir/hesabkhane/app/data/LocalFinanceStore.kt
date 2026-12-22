@@ -460,6 +460,7 @@ object LocalFinanceStore {
             put(it,JSONArray(readValue(context,it)))
         }
         put("userSettings",JSONObject(readValue(context,"userSettings")))
+        put("bankSmsSettings",JSONObject(readValue(context,"bankSmsSettings")))
     }.toString()
 
     fun previewBackup(json:String):BackupPreview {
@@ -617,6 +618,7 @@ object LocalFinanceStore {
         val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories","bankProfiles","bankAccountLinks","bankCards","bankSmsRecords","bankBalanceHistory")
         val values=keys.associateWith { root.optJSONArray(it)?.toString() ?: "[]" }.toMutableMap()
         values["userSettings"]=root.optJSONObject("userSettings")?.toString() ?: "{}"
+        values["bankSmsSettings"]=root.optJSONObject("bankSmsSettings")?.toString() ?: "{}"
         writeValues(context,values)
     }
 
