@@ -65,7 +65,7 @@ fun BankSmsAssistantScreen(
     readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean,
     onScanInbox:()->Unit, onRequestSmsPermissions:()->Unit,
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
-    onAddCard:(String,String,String)->Unit, onReview:(BankSmsRecord)->Unit,
+    onAddCard:(String,String,String)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
     onIgnore:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
     onRegister:(BankSmsRecord,BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsRecord,BankSmsUnit,String)->Unit,
