@@ -195,6 +195,7 @@ fun BankSmsAssistantScreen(
         BankSmsReviewDialog(
             record=record,links=bankLinks,financeAccounts=financeAccounts,
             onDismiss={selectedRecord=null},
+            onAssignAccount={linkId->onAssignAccount(record,linkId);selectedRecord=null},
             onRegister={unit,linkId,atmToWallet,destination->onRegister(record,unit,linkId,atmToWallet,destination);selectedRecord=null},
             onUpdateBalance={unit,linkId->onUpdateBalance(record,unit,linkId);selectedRecord=null},
             onIgnore={onIgnore(record);selectedRecord=null}
@@ -360,13 +361,14 @@ private fun BankCardDialog(links:List<BankAccountLink>,onDismiss:()->Unit,onSave
 @Composable
 private fun BankSmsReviewDialog(
     record:BankSmsRecord,links:List<BankAccountLink>,financeAccounts:List<FinanceAccount>,
-    onDismiss:()->Unit,onRegister:(BankSmsUnit,String,Boolean,String?)->Unit,
+    onDismiss:()->Unit,onAssignAccount:(String)->Unit,
+    onRegister:(BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsUnit,String)->Unit,onIgnore:()->Unit
 ) {
     var unit by rememberSaveable(record.id) { mutableStateOf(record.amountUnit) }
     var linkId by rememberSaveable(record.id) { mutableStateOf(record.matchedBankAccountId ?: links.firstOrNull{it.bankId==record.bankId}?.id.orEmpty()) }
     var linkMenu by remember { mutableStateOf(false) }
-    var atmToWallet by rememberSaveable(record.id) { mutableStateOf(false) }
+    var atmToWallet by rememberSaveable(record.id) { mutableStateOf(financeAccounts.any{it.type=="cash"||it.type=="wallet"}) }
     var destinationId by rememberSaveable(record.id) { mutableStateOf(financeAccounts.firstOrNull{it.type=="cash"||it.type=="wallet"}?.id.orEmpty()) }
     var destinationMenu by remember { mutableStateOf(false) }
     val selectedLink=links.firstOrNull{it.id==linkId}
@@ -381,7 +383,7 @@ private fun BankSmsReviewDialog(
             Text("سطح اطمینان: " + record.confidence.label(),fontSize=10.sp,
                 color=if(record.confidence==BankSmsConfidence.HIGH)SmsGreen else SmsAmber)
             if(record.amount!=null) {
-                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatToman(record.amount) + " " + unit.label(),fontWeight=FontWeight.Bold)
+                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(record.amount,unit) ?: record.amount) + " " + unit.label(),fontWeight=FontWeight.Bold)
                 Text("واحد پول را تأیید کن:",fontSize=10.sp,color=SmsMuted)
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     RadioButton(selected=unit==BankSmsUnit.TOMAN,onClick={unit=BankSmsUnit.TOMAN});Text("تومان")
@@ -420,6 +422,9 @@ private fun BankSmsReviewDialog(
         }
     },confirmButton={
         Column(horizontalAlignment=Alignment.End) {
+            if(selectedLink!=null && record.status!=BankSmsStatus.REGISTERED) {
+                TextButton(onClick={onAssignAccount(linkId)}){Text("فقط اتصال به این حساب")}
+            }
             if(record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null) {
                 TextButton(onClick={if(selectedLink!=null)onUpdateBalance(unit,linkId)},enabled=selectedLink!=null){Text("فقط به‌روزرسانی موجودی بانک")}
             }
