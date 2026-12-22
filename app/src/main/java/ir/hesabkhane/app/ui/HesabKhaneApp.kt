@@ -132,6 +132,7 @@ fun HesabKhaneApp() {
     var showPinRemoveDialog by rememberSaveable { mutableStateOf(false) }
     var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
+    var hasEntered by rememberSaveable { mutableStateOf(false) }
     var pinError by rememberSaveable { mutableStateOf<String?>(null) }
     var pinSetupError by rememberSaveable { mutableStateOf<String?>(null) }
     var pinRemoveError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -746,8 +747,8 @@ fun HesabKhaneApp() {
         if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
     }
 
-    BackHandler(enabled = isLocked || currentScreen != Screen.HOME.name) {
-        if (!isLocked) currentScreen = Screen.HOME.name
+    BackHandler(enabled = !hasEntered || isLocked || currentScreen != Screen.HOME.name) {
+        if (hasEntered && !isLocked && currentScreen != Screen.HOME.name) currentScreen = Screen.HOME.name
     }
 
     val editingEntry = editingEntryId?.let { id -> entries.firstOrNull { it.id == id } }
@@ -1051,7 +1052,7 @@ fun HesabKhaneApp() {
             } else {
                 runCatching { PinSecurity.setPin(context,newPin) }
                     .onSuccess {
-                        pinConfigured=true;isLocked=false;pinError=null;pinSetupError=null
+                        pinConfigured=true;isLocked=false;hasEntered=true;pinError=null;pinSetupError=null
                         message="قفل PIN فعال شد."
                     }
                     .onFailure { pinSetupError=it.message?:"تنظیم PIN ناموفق بود." }
@@ -1070,10 +1071,19 @@ fun HesabKhaneApp() {
             } else pinRemoveError=pinFailureMessage(context,"PIN واردشده درست نیست.")
         }
     )
-    if(isLocked && pinConfigured) PinUnlockDialog(error=pinError,onUnlock={pin->
-        if(PinSecurity.verify(context,pin)) {isLocked=false;pinError=null}
-        else pinError=pinFailureMessage(context,"PIN اشتباه است.")
-    })
+    if(!hasEntered || isLocked) WelcomeLoginScreen(
+        pinEnabled=pinConfigured,
+        error=pinError,
+        onUnlock={pin->
+            if(PinSecurity.verify(context,pin)) {
+                isLocked=false
+                hasEntered=true
+                pinError=null
+            } else pinError=pinFailureMessage(context,"PIN اشتباه است.")
+        },
+        onEnter={hasEntered=true},
+        onSetupPin={pinSetupError=null;showPinSetupDialog=true}
+    )
 
 }
 private fun pinFailureMessage(context:Context,defaultMessage:String):String {
