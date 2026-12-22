@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.AccountTransfer
+import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
@@ -348,6 +349,7 @@ fun SavingsScreen(
     accounts: List<FinanceAccount>,
     withdrawableAmounts: Map<String, Long>,
     onAdd: () -> Unit,
+    onEdit: (SavingGoal) -> Unit,
     onContribute: (SavingGoal) -> Unit,
     onWithdraw: (SavingGoal) -> Unit,
     onDelete: (SavingGoal) -> Unit
@@ -369,6 +371,7 @@ fun SavingsScreen(
                         GoalProgress(goal)
                         Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(withdrawable)} تومان", color = Muted, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { onEdit(goal) }) { Text("ویرایش") }
                             OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن") }
                             OutlinedButton(onClick = { onWithdraw(goal) }, enabled = withdrawable > 0L) { Text("برداشت") }
                             TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
@@ -506,7 +509,7 @@ fun InstallmentsScreen(
 }
 
 @Composable
-fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onDelete: (AssetItem) -> Unit) {
+fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem) -> Unit, onDelete: (AssetItem) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 18.dp),
@@ -528,7 +531,7 @@ fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onDelete: (AssetIte
                     Text("مقدار: ${asset.quantity}", color = Muted, fontSize = 11.sp)
                     Text("${MoneyFormat.formatToman(asset.estimatedValue)} تومان", color = AppGreen, fontWeight = FontWeight.Bold)
                     if (asset.note.isNotBlank()) Text(asset.note, color = Muted, fontSize = 11.sp)
-                    TextButton(onClick = { onDelete(asset) }, modifier = Modifier.align(Alignment.End)) { Text("حذف دارایی", color = AppRed) }
+                    Row(Modifier.align(Alignment.End)) {\n                        TextButton(onClick = { onEdit(asset) }) { Text("ویرایش") }\n                        TextButton(onClick = { onDelete(asset) }) { Text("حذف دارایی", color = AppRed) }\n                    }
                 }
             }
         }
@@ -596,7 +599,11 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()-
         Triple("جریان نقدی","روند شش‌ماههٔ درآمد و هزینه","CASHFLOW"),
         Triple("اقساط و بدهی‌ها", "سررسیدها و پرداخت اقساط", "INSTALLMENTS"),
         Triple("دارایی‌ها", "ارزش تقریبی طلا، ملک و سایر دارایی‌ها", "ASSETS"),
-        Triple("نرخ طلا و ارز", "قیمت‌های بازار آزاد با زمان به‌روزرسانی", "MARKET")
+        Triple("نرخ طلا و ارز", "قیمت‌های بازار آزاد با زمان به‌روزرسانی", "MARKET"),
+        Triple("تراکنش‌های تکرارشونده","ثبت نوبت‌های دوره‌ای پس از تأیید","RECURRING"),
+        Triple("قبض‌ها و بدهی‌ها","سررسید، تعویق و ثبت پرداخت","BILLS"),
+        Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی سفارشی","CATEGORIES"),
+        Triple("تنظیمات","واحد پول، تقویم، حریم خصوصی و قفل","SETTINGS")
     )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
