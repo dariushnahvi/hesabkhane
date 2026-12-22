@@ -406,8 +406,7 @@ object LocalFinanceStore {
         validateIds("دارایی‌ها",assets)
         for(index in 0 until assets.length()) {
             val item=assets.getJSONObject(index)
-            require(item.optString("title").isNotBlank() && item.optString("kind").isNotBlank() &&
-                item.optLong("estimatedValue")>=0L) {
+            require(item.optString("title").isNotBlank() && item.optLong("estimatedValue")>=0L) {
                 "اطلاعات یکی از دارایی‌ها نامعتبر است."
             }
         }
