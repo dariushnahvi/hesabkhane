@@ -75,3 +75,19 @@ data class MarketRate(
     val updatedUtc: String,
     val stale: Boolean
 )
+
+
+data class CategoryBudget(val id:String,val category:String,val monthlyLimit:Long)
+
+data class BackupPreview(
+    val createdAt:Long,val accountCount:Int,val entryCount:Int,val goalCount:Int,
+    val transferCount:Int,val installmentCount:Int,val assetCount:Int,val budgetCount:Int
+) {
+    fun asPersianText():String = listOf(
+        "حساب‌ها: $accountCount","تراکنش‌ها: $entryCount","اهداف پس‌انداز: $goalCount",
+        "انتقال‌ها: $transferCount","برنامه‌های اقساط: $installmentCount",
+        "دارایی‌ها: $assetCount","بودجه‌ها: $budgetCount",
+        "با تأیید بازیابی، داده‌های فعلی جایگزین این اطلاعات می‌شوند."
+    ).joinToString("\\n",prefix="تاریخ ساخت: "+
+        java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale("fa")).format(java.util.Date(createdAt))+"\\n")
+}
