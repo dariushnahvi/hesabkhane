@@ -1,0 +1,262 @@
+package ir.hesabkhane.app.data
+
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+object BankSmsClassifier {
+    private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
+    private val failed = listOf("ناموفق", "انجام نشد", "عدم موفقیت", "لغو شد", "تراکنش نامعتبر")
+    private val reversal = listOf("برگشت وجه", "بازگشت وجه", "عودت وجه", "برگشت تراکنش", "ابطال تراکنش")
+    private val refund = listOf("استرداد", "مسترد شد", "عودت خرید", "برگشت خرید")
+    private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا")
+
+    fun classify(input: String): BankSmsKind {
+        val text = BankSmsParser.normalize(input)
+        if (otp.containsMatchIn(text)) return BankSmsKind.SECURITY_CODE
+        if (failed.any(text::contains)) return BankSmsKind.FAILED
+        if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
+        if (refund.any(text::contains)) return BankSmsKind.REFUND
+        if (listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains)) return BankSmsKind.BALANCE
+        if (text.contains("کارمزد")) return BankSmsKind.BANK_FEE
+        if (text.contains("خودپرداز") || text.contains("ATM", true)) return BankSmsKind.ATM_WITHDRAWAL
+        if (transfer.any { text.contains(it, true) }) {
+            return if (text.contains("واریز") || text.contains("دریافت وجه")) BankSmsKind.TRANSFER_IN else BankSmsKind.TRANSFER_OUT
+        }
+        if (listOf("خرید", "پرداخت", "پوز", "POS").any { text.contains(it, true) }) return BankSmsKind.PURCHASE
+        if (text.contains("برداشت")) return BankSmsKind.WITHDRAWAL
+        if (text.contains("واریز") || text.contains("دریافت وجه")) return BankSmsKind.DEPOSIT
+        if (listOf("خوش آمد", "تبلیغ", "پیشنهاد ویژه", "خدمات غیرحضوری").any(text::contains)) return BankSmsKind.NON_FINANCIAL
+        return BankSmsKind.UNKNOWN
+    }
+}
+
+object BankPatternRegistry {
+    private val bankNames = listOf("ملت", "ملی", "صادرات", "تجارت", "سپه", "پاسارگاد", "سامان", "کشاورزی")
+    private val aliases = mapOf(
+        "ملت" to listOf("بانک ملت", "mellat", "mellatbank"),
+        "ملی" to listOf("بانک ملی", "bmi", "bmiir"),
+        "صادرات" to listOf("بانک صادرات", "bsi", "saderat"),
+        "تجارت" to listOf("بانک تجارت", "tejarat", "tejaratbank"),
+        "سپه" to listOf("بانک سپه", "sepah", "sepahbank"),
+        "پاسارگاد" to listOf("بانک پاسارگاد", "pasargad"),
+        "سامان" to listOf("بانک سامان", "saman", "sb24"),
+        "کشاورزی" to listOf("بانک کشاورزی", "keshavarzi", "bki")
+    )
+
+    fun defaultProfiles(): List<BankProfile> = bankNames.map { name ->
+        BankProfile("bank-${name.hashCode().toUInt().toString(16)}", "بانک $name")
+    }
+
+    fun detect(sender: String, body: String, profiles: List<BankProfile>): BankProfile? {
+        val source = BankSmsParser.normalize(sender + " " + body).lowercase(Locale.ROOT)
+        profiles.firstOrNull { profile ->
+            profile.active && profile.senderPatterns.split('|', ',', ';')
+                .map(String::trim).filter(String::isNotEmpty)
+                .any { token -> source.contains(BankSmsParser.normalize(token).lowercase(Locale.ROOT)) }
+        }?.let { return it }
+        return profiles.firstOrNull { profile ->
+            val shortName = BankSmsParser.normalize(profile.bankName).removePrefix("بانک ").trim()
+            val terms = aliases[shortName].orEmpty() + listOf(profile.bankName, shortName)
+            profile.active && terms.any { term ->
+                term.isNotBlank() && source.contains(BankSmsParser.normalize(term).lowercase(Locale.ROOT))
+            }
+        }
+    }
+
+    fun knownBankNames(): List<String> = bankNames.map { "بانک $it" }
+}
+
+object SmsDeduplicationEngine {
+    fun fingerprint(sender: String, normalizedText: String, reference: String?, bankId: String?): String {
+        val basis = if (!reference.isNullOrBlank()) {
+            (bankId ?: "") + "|" + sender.trim().lowercase(Locale.ROOT) + "|" + reference.trim().lowercase(Locale.ROOT)
+        } else {
+            sender.trim().lowercase(Locale.ROOT) + "|" + normalizedText.replace(Regex("\\s+"), " ").trim()
+        }
+        return MessageDigest.getInstance("SHA-256").digest(basis.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+}
+
+object BankSmsParser {
+    private val amountPattern = Regex("(?:مبلغ(?:\\s*(?:تراکنش|خرید))?|خرید|برداشت|واریز|انتقال|کارمزد|دریافت\\s*وجه)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
+    private val balancePattern = Regex("(?:موجودی(?:\\s*(?:فعلی|پس\\s*از\\s*تراکنش))?|مانده(?:\\s*حساب)?)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
+    private val availablePattern = Regex("(?:موجودی\\s*قابل\\s*برداشت|قابل\\s*برداشت)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
+    private val blockedPattern = Regex("(?:موجودی\\s*مسدود|مبلغ\\s*مسدود|مسدودی)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
+    private val longCardPattern = Regex("(?<![0-9])(?:[0-9][ -]?){12,19}(?![0-9])")
+    private val cardPattern = Regex("(?:کارت|شماره\\s*کارت)?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
+    private val referencePattern = Regex("(?:شماره\\s*پیگیری|پیگیری|شناسه\\s*(?:تراکنش|مرجع)?|مرجع)\\s*[:：=#-]?\\s*([A-Za-z0-9-]{4,})", RegexOption.IGNORE_CASE)
+    private val datePattern = Regex("((?:13|14|19|20)[0-9]{2})[/.-]([0-9]{1,2})[/.-]([0-9]{1,2})(?:\\s+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?)?")
+
+    fun normalize(input: String): String = buildString(input.length) {
+        input.forEach { ch ->
+            when (ch) {
+                in '۰'..'۹' -> append(('0'.code + ch.code - '۰'.code).toChar())
+                in '٠'..'٩' -> append(('0'.code + ch.code - '٠'.code).toChar())
+                'ي' -> append('ی')
+                'ك' -> append('ک')
+                '\u200c', '\u200f', '\ufeff' -> Unit
+                else -> append(ch)
+            }
+        }
+    }
+
+    fun parse(sender: String, rawText: String, receivedAt: Long = System.currentTimeMillis(),
+              profiles: List<BankProfile> = BankPatternRegistry.defaultProfiles()): BankSmsParseResult {
+        val text = normalize(rawText)
+        val kind = BankSmsClassifier.classify(text)
+        val profile = BankPatternRegistry.detect(sender, text, profiles)
+        val reference = referencePattern.find(text)?.groupValues?.getOrNull(1)
+        val fingerprint = SmsDeduplicationEngine.fingerprint(sender, text, reference, profile?.id)
+
+        if (kind == BankSmsKind.SECURITY_CODE) {
+            val item = BankSmsRecord(
+                id = fingerprint.take(32), fingerprint = fingerprint, sender = sender.take(120),
+                bankId = profile?.id, bankName = profile?.bankName ?: "پیامک امنیتی",
+                kind = kind, receivedAt = receivedAt, confidence = BankSmsConfidence.LOW,
+                status = BankSmsStatus.IGNORED, rawText = "",
+                note = "پیامک دارای رمز پویا/کد امنیتی بود؛ متن آن ذخیره نشد."
+            )
+            return BankSmsParseResult(item, false, false)
+        }
+
+        val amountMatch = if (kind == BankSmsKind.BALANCE) null else amountPattern.find(text)
+        val amount = amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
+        val unit = amountMatch?.groupValues?.getOrNull(2)?.let(::parseUnit) ?: inferUnit(text)
+        val reported = balancePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
+        val available = availablePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
+        val blocked = blockedPattern.find(text)?.let { parseNumber(it.groupValues[1]) }
+        val cardNumber = longCardPattern.find(text)?.value?.filter(Char::isDigit)?.takeLast(4)
+            ?: cardPattern.find(text)?.groupValues?.getOrNull(1)
+        val maskedAccount = Regex("(?:حساب|شماره\\s*حساب)\\s*[:：-]?\\s*(?:\\*+|x+)?([0-9]{4,6})", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)?.let { "••••$it" }
+        val txAt = parseTransactionDate(text)
+        val hasType = kind !in setOf(BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL, BankSmsKind.SECURITY_CODE)
+        val hasValue = amount != null || reported != null || available != null
+        val confidence = when {
+            hasType && hasValue && unit != BankSmsUnit.UNKNOWN && profile != null -> BankSmsConfidence.HIGH
+            hasType && hasValue -> BankSmsConfidence.MEDIUM
+            else -> BankSmsConfidence.LOW
+        }
+        val status = when {
+            kind == BankSmsKind.NON_FINANCIAL -> BankSmsStatus.IGNORED
+            kind == BankSmsKind.UNKNOWN || confidence == BankSmsConfidence.LOW -> BankSmsStatus.SUSPICIOUS
+            else -> BankSmsStatus.PENDING
+        }
+        val financialKind = kind in setOf(BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
+            BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE,
+            BankSmsKind.REFUND, BankSmsKind.REVERSAL)
+        val safe = financialKind && amount != null && amount > 0L && unit != BankSmsUnit.UNKNOWN
+        val maskedText = longCardPattern.replace(text) { match ->
+            "•••• •••• •••• " + match.value.filter(Char::isDigit).takeLast(4)
+        }
+        val item = BankSmsRecord(
+            id = fingerprint.take(32), fingerprint = fingerprint, sender = sender.take(120),
+            bankId = profile?.id, bankName = profile?.bankName ?: "بانک شناسایی‌نشده", kind = kind,
+            amount = amount, amountUnit = unit, transactionAt = txAt, receivedAt = receivedAt,
+            lastFourDigits = cardNumber, maskedAccountNumber = maskedAccount, reference = reference?.take(80),
+            reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
+            confidence = confidence, status = status, rawText = maskedText.take(2000),
+            note = when {
+                kind == BankSmsKind.FAILED -> "تراکنش ناموفق است و قابل ثبت در دفتر نیست."
+                kind == BankSmsKind.BALANCE -> "موجودی بانک جدا از ماندهٔ دفتر نگه‌داری می‌شود."
+                unit == BankSmsUnit.UNKNOWN && amount != null -> "واحد پول مشخص نشد؛ پیش از ثبت، واحد را تعیین کن."
+                profile == null -> "بانک شناسایی نشد؛ بانک و حساب را دستی متصل کن."
+                else -> ""
+            }
+        )
+        return BankSmsParseResult(item, status != BankSmsStatus.IGNORED, safe)
+    }
+
+    fun toToman(amount: Long, unit: BankSmsUnit): Long? = when (unit) {
+        BankSmsUnit.TOMAN -> amount
+        BankSmsUnit.RIAL -> if (amount % 10L == 0L) amount / 10L else null
+        BankSmsUnit.UNKNOWN -> null
+    }
+
+    private fun parseNumber(value: String): Long? =
+        value.replace(",", "").replace("٬", "").replace("٫", "").replace(".", "")
+            .filter(Char::isDigit).toLongOrNull()
+
+    private fun parseUnit(value: String?): BankSmsUnit = when (value?.trim()) {
+        "تومان" -> BankSmsUnit.TOMAN
+        "ریال" -> BankSmsUnit.RIAL
+        else -> BankSmsUnit.UNKNOWN
+    }
+
+    private fun inferUnit(text: String): BankSmsUnit {
+        val rial = text.contains("ریال")
+        val toman = text.contains("تومان")
+        return when { rial && !toman -> BankSmsUnit.RIAL; toman && !rial -> BankSmsUnit.TOMAN; else -> BankSmsUnit.UNKNOWN }
+    }
+
+    private fun parseTransactionDate(text: String): Long? {
+        val match = datePattern.find(text) ?: return null
+        val year = match.groupValues[1].toIntOrNull() ?: return null
+        val month = match.groupValues[2].toIntOrNull() ?: return null
+        val day = match.groupValues[3].toIntOrNull() ?: return null
+        val hour = match.groupValues[4].toIntOrNull() ?: 0
+        val minute = match.groupValues[5].toIntOrNull() ?: 0
+        val second = match.groupValues[6].toIntOrNull() ?: 0
+        if (month !in 1..12 || day !in 1..31 || hour !in 0..23 || minute !in 0..59 || second !in 0..59) return null
+        return runCatching {
+            val persian = year in 1300..1499
+            val pattern = if (match.groupValues[4].isBlank()) "yyyy/MM/dd" else "yyyy/MM/dd HH:mm:ss"
+            val dateText = if (match.groupValues[4].isBlank()) {
+                year.toString() + "/" + month + "/" + day
+            } else {
+                year.toString() + "/" + month + "/" + day + " " + hour + ":" + minute + ":" + second
+            }
+            val locale = if (persian) Locale.forLanguageTag("fa-IR-u-ca-persian") else Locale.US
+            SimpleDateFormat(pattern, locale).apply { isLenient = false; timeZone = TimeZone.getDefault() }.parse(dateText)?.time
+        }.getOrNull()
+    }
+}
+
+object BankAccountMatcher {
+    fun match(record: BankSmsRecord, links: List<BankAccountLink>, cards: List<BankCard>): String? {
+        val cardMatches = if (record.lastFourDigits.isNullOrBlank()) emptyList() else {
+            cards.filter { it.active && it.lastFourDigits == record.lastFourDigits }
+                .mapNotNull { card -> links.firstOrNull { it.id == card.bankAccountId }?.id }.distinct()
+        }
+        if (cardMatches.size == 1) return cardMatches.single()
+        if (cardMatches.size > 1) return null
+        return links.filter { it.bankId == record.bankId }.map { it.id }.distinct().singleOrNull()
+    }
+}
+
+object TransactionReconciliationEngine {
+    fun findInternalTransferPairs(records: List<BankSmsRecord>, links: List<BankAccountLink>,
+                                  windowMillis: Long = 24L * 60L * 60L * 1000L): List<BankSmsTransferPair> {
+        val pending = records.filter { it.status == BankSmsStatus.PENDING &&
+            it.kind in setOf(BankSmsKind.TRANSFER_OUT, BankSmsKind.TRANSFER_IN) && it.amount != null }
+        val result = mutableListOf<BankSmsTransferPair>()
+        val used = mutableSetOf<String>()
+        pending.filter { it.kind == BankSmsKind.TRANSFER_OUT }.forEach { outgoing ->
+            if (outgoing.id in used) return@forEach
+            val sourceId = BankAccountMatcher.match(outgoing, links, emptyList()) ?: return@forEach
+            val source = links.firstOrNull { it.id == sourceId } ?: return@forEach
+            val amount = BankSmsParser.toToman(outgoing.amount!!, outgoing.amountUnit) ?: return@forEach
+            val incoming = pending.firstOrNull { candidate ->
+                candidate.id !in used && candidate.kind == BankSmsKind.TRANSFER_IN &&
+                    candidate.id != outgoing.id &&
+                    BankSmsParser.toToman(candidate.amount ?: -1L, candidate.amountUnit) == amount &&
+                    (outgoing.reference.isNullOrBlank() || candidate.reference.isNullOrBlank() ||
+                        outgoing.reference == candidate.reference) &&
+                    kotlin.math.abs((candidate.transactionAt ?: candidate.receivedAt) -
+                        (outgoing.transactionAt ?: outgoing.receivedAt)) <= windowMillis
+            } ?: return@forEach
+            val destinationId = BankAccountMatcher.match(incoming, links, emptyList()) ?: return@forEach
+            val destination = links.firstOrNull { it.id == destinationId } ?: return@forEach
+            if (source.financeAccountId == destination.financeAccountId) return@forEach
+            result += BankSmsTransferPair(outgoing, incoming, sourceId, destinationId, amount)
+            used += outgoing.id
+            used += incoming.id
+        }
+        return result
+    }
+
+    fun balanceDifference(ledgerBalance: Long, reportedBalance: Long?): Long? = reportedBalance?.minus(ledgerBalance)
+}
