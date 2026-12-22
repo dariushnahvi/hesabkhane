@@ -42,7 +42,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("بودجه‌بندی ماهانه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
-            Text("هزینهٔ این ماه: ${MoneyFormat.formatToman(spentRows.sumOf{it.amount})} تومان",fontSize=12.sp,color=Color.Gray)
+            Text("هزینهٔ این ماه: ${MoneyFormat.formatToman(spentRows.sumOf{it.amount})} ${MoneyFormat.currencyLabel()}",fontSize=12.sp,color=Color.Gray)
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف بودجهٔ دسته‌بندی")}
         }
         if(budgets.isEmpty()) item { Text("هنوز بودجه‌ای تعریف نشده است. برای هر دسته‌بندی سقف هزینه تعیین کن.",modifier=Modifier.padding(18.dp)) }
@@ -56,10 +56,10 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                         Text(budget.category,fontWeight=FontWeight.Bold)
                         Text(if(ratio>=1)"عبور از سقف" else if(ratio>=.8)"نزدیک سقف" else "در محدوده",color=tone,fontSize=11.sp)
                     }
-                    Text("${MoneyFormat.formatToman(spent)} از ${MoneyFormat.formatToman(budget.monthlyLimit)} تومان",fontSize=12.sp)
+                    Text("${MoneyFormat.formatToman(spent)} از ${MoneyFormat.formatToman(budget.monthlyLimit)} ${MoneyFormat.currencyLabel()}",fontSize=12.sp)
                     LinearProgressIndicator(progress={ratio.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=tone)
-                    if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatToman(spent-budget.monthlyLimit)} تومان بیشتر از بودجه خرج شده."
-                        else "${MoneyFormat.formatToman(budget.monthlyLimit-spent)} تومان تا سقف باقی مانده.",color=tone,fontSize=11.sp)
+                    if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatToman(spent-budget.monthlyLimit)} ${MoneyFormat.currencyLabel()} بیشتر از بودجه خرج شده."
+                        else "${MoneyFormat.formatToman(budget.monthlyLimit-spent)} ${MoneyFormat.currencyLabel()} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
                     Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=Color.Red)} }
                 }
             }
@@ -76,7 +76,7 @@ fun CategoryBudgetDialog(initial:CategoryBudget?,categories:List<String>,onDismi
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
             Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=Color.Gray)
-            OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به تومان")},singleLine=true)
+            OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به ${MoneyFormat.currencyLabel()}")},singleLine=true)
         }},
         confirmButton={TextButton(onClick={if(category.isNotBlank()&&parsed!=null&&parsed>0)onSave(category.trim(),parsed)},
             enabled=category.isNotBlank()&&parsed!=null&&parsed>0){Text("ذخیره")}},
@@ -109,11 +109,11 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
             Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
-                    Text("درآمد: ${MoneyFormat.formatToman(month.second)} تومان",color=Color(0xFF176B55),fontSize=12.sp)
+                    Text("درآمد: ${MoneyFormat.formatToman(month.second)} ${MoneyFormat.currencyLabel()}",color=Color(0xFF176B55),fontSize=12.sp)
                     LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFF176B55))
-                    Text("هزینه: ${MoneyFormat.formatToman(month.third)} تومان",color=Color(0xFFC34A4A),fontSize=12.sp)
+                    Text("هزینه: ${MoneyFormat.formatToman(month.third)} ${MoneyFormat.currencyLabel()}",color=Color(0xFFC34A4A),fontSize=12.sp)
                     LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFFC34A4A))
-                    Text("خالص: ${MoneyFormat.formatToman(month.second-month.third)} تومان",fontWeight=FontWeight.SemiBold)
+                    Text("خالص: ${MoneyFormat.formatToman(month.second-month.third)} ${MoneyFormat.currencyLabel()}",fontWeight=FontWeight.SemiBold)
                 }
             }
         }
