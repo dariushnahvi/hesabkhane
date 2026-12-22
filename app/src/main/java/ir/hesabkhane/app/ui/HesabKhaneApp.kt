@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.AccountTransfer
+import ir.hesabkhane.app.data.CategoryBudget
+import ir.hesabkhane.app.data.BackupPreview
 import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.BackupCrypto
 import ir.hesabkhane.app.data.FinanceAccount
@@ -65,7 +67,8 @@ private enum class Screen(val title: String, val mark: String) {
     REPORTS("گزارش‌ها", "▥"),
     INSTALLMENTS("اقساط", "▣"),
     ASSETS("دارایی‌ها", "◇"),
-    MARKET("نرخ بازار", "↗")
+    MARKET("نرخ بازار", "↗"),
+    BUDGETS("بودجه‌بندی", "▤")
 }
 
 @Composable
@@ -80,6 +83,7 @@ fun HesabKhaneApp() {
     val transfers = remember { mutableStateListOf<AccountTransfer>().apply { addAll(LocalFinanceStore.loadTransfers(context)) } }
     val installments = remember { mutableStateListOf<InstallmentPlan>().apply { addAll(LocalFinanceStore.loadInstallments(context)) } }
     val assets = remember { mutableStateListOf<AssetItem>().apply { addAll(LocalFinanceStore.loadAssets(context)) } }
+    val budgets = remember { mutableStateListOf<CategoryBudget>().apply { addAll(LocalFinanceStore.loadBudgets(context)) } }
     val marketRates = remember { mutableStateListOf<MarketRate>() }
 
     var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME.name) }
@@ -94,6 +98,12 @@ fun HesabKhaneApp() {
     var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
     var editingInstallmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAssetDialog by rememberSaveable { mutableStateOf(false) }
+    var showBudgetDialog by rememberSaveable { mutableStateOf(false) }
+    var editingBudgetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var csvExportType by rememberSaveable { mutableStateOf("entries") }
+    var pendingBackupJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBackupPreview by remember { mutableStateOf<BackupPreview?>(null) }
+    var showRestoreConfirmation by rememberSaveable { mutableStateOf(false) }
     var showBackupPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var backupAction by rememberSaveable { mutableStateOf("export") }
     var backupPassword by remember { mutableStateOf("") }
@@ -132,6 +142,8 @@ fun HesabKhaneApp() {
         installments.addAll(LocalFinanceStore.loadInstallments(context))
         assets.clear()
         assets.addAll(LocalFinanceStore.loadAssets(context))
+        budgets.clear()
+        budgets.addAll(LocalFinanceStore.loadBudgets(context))
     }
 
     fun saveEntry(entry: FinanceEntry) {
@@ -453,6 +465,20 @@ fun HesabKhaneApp() {
         message = "دارایی ثبت شد."
     }
 
+    fun saveBudget(category:String,limit:Long) {
+        if(budgets.any{it.category.equals(category,true)&&it.id!=editingBudgetId}) {
+            message="برای این دسته‌بندی بودجه ثبت شده است."
+            return
+        }
+        val index=budgets.indexOfFirst{it.id==editingBudgetId}
+        if(index>=0) budgets[index]=budgets[index].copy(category=category,monthlyLimit=limit)
+        else budgets.add(0,CategoryBudget(UUID.randomUUID().toString(),category,limit))
+        LocalFinanceStore.saveBudgets(context,budgets)
+        editingBudgetId=null
+        showBudgetDialog=false
+        message="بودجهٔ ماهانه ذخیره شد."
+    }
+
     suspend fun refreshRates() {
         marketLoading = true
         marketError = null
@@ -469,33 +495,20 @@ fun HesabKhaneApp() {
     }
 
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) {
-            runCatching {
-                val accountName = entries.associate { it.accountId to (accountsById[it.accountId]?.name ?: "") }
-                val csv = buildString {
-                    append("نوع,عنوان,دسته‌بندی,حساب,مبلغ (تومان),تاریخ\n")
-                    entries.sortedByDescending { it.createdAt }.forEach { entry ->
-                        val row = listOf(
-                            if (entry.isIncome) "درآمد" else "هزینه",
-                            entry.title,
-                            entry.category,
-                            accountName[entry.accountId].orEmpty(),
-                            entry.amount.toString(),
-                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(entry.createdAt))
-                        )
-                        append(row.joinToString(",") { csvCell(it) })
-                        append('\n')
-                    }
-                }
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write("\uFEFF")
-                    it.write(csv)
-                } ?: error("فایل خروجی باز نشد.")
-            }.onSuccess { message = "فایل خروجی تراکنش‌ها ذخیره شد." }
-                .onFailure { message = it.message ?: "ذخیرهٔ خروجی ناموفق بود." }
-        }
+        if(uri!=null) runCatching {
+            val names=accounts.associate{it.id to it.name}
+            val rows:List<List<String>>=when(csvExportType) {
+                "accounts"->buildList { add(listOf("نام حساب","نوع","موجودی اولیه","موجودی فعلی"));accounts.forEach{add(listOf(it.name,it.type,it.openingBalance.toString(),calculateAccountBalance(it,entries,transfers).toString()))} }
+                "assets"->buildList { add(listOf("نام دارایی","نوع","مقدار","ارزش تخمینی","یادداشت"));assets.forEach{add(listOf(it.title,it.kind,it.quantity,it.estimatedValue.toString(),it.note))} }
+                "installments"->buildList { add(listOf("عنوان","حساب","مبلغ","تاریخ"));entries.filter{it.installmentPlanId!=null}.forEach{add(listOf(it.title,names[it.accountId].orEmpty(),it.amount.toString(),it.createdAt.toString()))} }
+                "reports"->buildList { add(listOf("نوع","دسته‌بندی","مبلغ"));entries.groupBy{(if(it.isIncome)"درآمد" else "هزینه") to it.category}.forEach{(key,values)->add(listOf(key.first,key.second,values.sumOf{it.amount}.toString()))} }
+                else->buildList { add(listOf("نوع","عنوان","دسته‌بندی","حساب","مبلغ","تاریخ"));entries.forEach{add(listOf(if(it.isIncome)"درآمد" else "هزینه",it.title,it.category,names[it.accountId].orEmpty(),it.amount.toString(),it.createdAt.toString()))} }
+            }
+            val csv=buildString { rows.forEach{row->append(row.joinToString(","){csvCell(it)});append('\n')} }
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use{it.write("\uFEFF");it.write(csv)}
+                ?:error("فایل خروجی باز نشد.")
+        }.onSuccess{message="فایل CSV ذخیره شد."}.onFailure{message=it.message?:"ذخیرهٔ خروجی ناموفق بود."}
     }
-
     val backupExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -512,23 +525,16 @@ fun HesabKhaneApp() {
     }
 
     val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                val encrypted = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-                    it.readText()
-                } ?: error("خواندن فایل پشتیبان ممکن نشد.")
-                val clear = BackupCrypto.decrypt(encrypted, backupPassword)
-                installments.forEach { InstallmentReminder.cancel(context, it.id) }
-                LocalFinanceStore.importBackup(context, clear)
-                reloadAllData()
-                if (remindersEnabled) {
-                    installments.filter { it.paidPeriods < it.totalPeriods }
-                        .forEach { InstallmentReminder.schedule(context, it) }
-                }
-            }.onSuccess { message = "اطلاعات از پشتیبان بازیابی شد." }
-                .onFailure { message = it.message ?: "بازیابی ناموفق بود؛ رمز را بررسی کن." }
-        }
-        backupPassword = ""
+        if(uri!=null) runCatching {
+            val encrypted=context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}
+                ?:error("خواندن فایل پشتیبان ممکن نشد.")
+            val clear=BackupCrypto.decrypt(encrypted,backupPassword)
+            pendingBackupPreview=LocalFinanceStore.previewBackup(clear)
+            pendingBackupJson=clear
+            showRestoreConfirmation=true
+        }.onSuccess{message="پشتیبان اعتبارسنجی شد؛ پیش‌نمایش را بررسی کن."}
+            .onFailure{message=it.message?:"خواندن پشتیبان ناموفق بود؛ رمز را بررسی کن."}
+        backupPassword=""
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -584,7 +590,7 @@ fun HesabKhaneApp() {
                     NavigationBar(containerColor = Color.White) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -632,7 +638,7 @@ fun HesabKhaneApp() {
                         )
                         Screen.MORE -> MoreScreen(
                             onNavigate = { currentScreen = it },
-                            onExportCsv = { csvLauncher.launch("hesabkhane-transactions.csv") },
+                            onExportCsv={kind->csvExportType=kind;csvLauncher.launch(when(kind){"accounts"->"hesabkhane-accounts.csv";"assets"->"hesabkhane-assets.csv";"installments"->"hesabkhane-installment-payments.csv";"reports"->"hesabkhane-reports.csv";else->"hesabkhane-transactions.csv"})},
                             onBackup = { backupAction = "export"; showBackupPasswordDialog = true },
                             onRestore = { backupAction = "import"; showBackupPasswordDialog = true }
                         )
@@ -646,6 +652,10 @@ fun HesabKhaneApp() {
                             onDelete = { deleteGoalAndReturnFunds(it) }
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
+                        Screen.BUDGETS -> BudgetsScreen(budgets,entries,
+                            onAdd={editingBudgetId=null;showBudgetDialog=true},
+                            onEdit={editingBudgetId=it.id;showBudgetDialog=true},
+                            onDelete={budgets.remove(it);LocalFinanceStore.saveBudgets(context,budgets);message="بودجه حذف شد."})
                         Screen.INSTALLMENTS -> InstallmentsScreen(
                             installments, accounts, remindersEnabled,
                             onAdd = { editingInstallmentId = null; showInstallmentDialog = true },
@@ -750,6 +760,13 @@ fun HesabKhaneApp() {
             onSave = { title, kind, quantity, value, note -> addAsset(title, kind, quantity, value, note) }
         )
     }
+
+    val editingBudget = editingBudgetId?.let{id->budgets.firstOrNull{it.id==id}}
+    if(showBudgetDialog) CategoryBudgetDialog(
+        initial=editingBudget,categories=entries.map{it.category}+budgets.map{it.category},
+        onDismiss={showBudgetDialog=false;editingBudgetId=null},
+        onSave={category,limit->saveBudget(category,limit)}
+    )
     if (showBackupPasswordDialog) {
         BackupPasswordDialog(
             title = if (backupAction == "export") "ساخت پشتیبان رمزگذاری‌شده" else "بازیابی پشتیبان",
@@ -768,6 +785,24 @@ fun HesabKhaneApp() {
         )
     }
 }
+    if(showRestoreConfirmation && pendingBackupPreview!=null) BackupRestorePreviewDialog(
+        preview=pendingBackupPreview!!,
+        onDismiss={showRestoreConfirmation=false;pendingBackupJson=null;pendingBackupPreview=null},
+        onConfirm={
+            runCatching{
+                val clear=pendingBackupJson?:error("پشتیبان آمادهٔ بازیابی نیست.")
+                installments.forEach{InstallmentReminder.cancel(context,it.id)}
+                LocalFinanceStore.importBackup(context,clear)
+                reloadAllData()
+                if(remindersEnabled) installments.filter{it.paidPeriods<it.totalPeriods}.forEach{InstallmentReminder.schedule(context,it)}
+            }.onSuccess{message="اطلاعات پشتیبان با موفقیت جایگزین شد."}
+                .onFailure{message=it.message?:"بازیابی پشتیبان ناموفق بود."}
+            showRestoreConfirmation=false
+            pendingBackupJson=null
+            pendingBackupPreview=null
+        }
+    )
+
 
 private fun savingsAccountId(goalId: String): String = "saving:$goalId"
 
