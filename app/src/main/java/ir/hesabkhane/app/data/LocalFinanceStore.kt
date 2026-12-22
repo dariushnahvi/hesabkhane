@@ -594,6 +594,77 @@ object LocalFinanceStore {
                 "دسته‌بندی سفارشی خالی یا تکراری است."
             }
         }
+        val bankProfiles=root.optJSONArray("bankProfiles") ?: JSONArray()
+        validateIds("بانک‌ها",bankProfiles)
+        val bankIds=mutableSetOf<String>()
+        for(index in 0 until bankProfiles.length()) {
+            val item=bankProfiles.getJSONObject(index)
+            require(item.optString("bankName").isNotBlank() && bankIds.add(item.optString("id"))) {
+                "اطلاعات یکی از بانک‌ها نامعتبر است."
+            }
+        }
+        val bankLinks=root.optJSONArray("bankAccountLinks") ?: JSONArray()
+        validateIds("حساب‌های بانکی متصل",bankLinks)
+        val bankLinkIds=mutableSetOf<String>()
+        val mappedFinanceAccounts=mutableSetOf<String>()
+        for(index in 0 until bankLinks.length()) {
+            val item=bankLinks.getJSONObject(index)
+            val bankId=item.optString("bankId")
+            val financeId=item.optString("financeAccountId")
+            require(bankIds.contains(bankId) && accountIds.contains(financeId) &&
+                item.optString("accountTitle").isNotBlank() && bankLinkIds.add(item.optString("id")) &&
+                mappedFinanceAccounts.add(financeId) &&
+                nullableLong(item,"reportedBankBalance")?.let{it>=0L} != false &&
+                nullableLong(item,"availableBalance")?.let{it>=0L} != false &&
+                nullableLong(item,"blockedBalance")?.let{it>=0L} != false) {
+                "پیوند یکی از حساب‌های بانکی نامعتبر یا تکراری است."
+            }
+        }
+        val bankCards=root.optJSONArray("bankCards") ?: JSONArray()
+        validateIds("کارت‌های بانکی",bankCards)
+        val cardKeys=mutableSetOf<String>()
+        for(index in 0 until bankCards.length()) {
+            val item=bankCards.getJSONObject(index)
+            val linkId=item.optString("bankAccountId")
+            val lastFour=item.optString("lastFourDigits")
+            require(bankLinkIds.contains(linkId) && lastFour.matches(Regex("[0-9]{4}")) &&
+                item.optString("cardTitle").isNotBlank() && cardKeys.add(linkId + ":" + lastFour)) {
+                "کارت بانکی نامعتبر است؛ فقط چهار رقم آخر باید ذخیره شود."
+            }
+        }
+        val bankSms=root.optJSONArray("bankSmsRecords") ?: JSONArray()
+        validateIds("پیامک‌های بانکی",bankSms)
+        val knownEntryIds=(0 until entries.length()).mapNotNull{entries.optJSONObject(it)?.optString("id")}.toSet()
+        for(index in 0 until bankSms.length()) {
+            val item=bankSms.getJSONObject(index)
+            val kind=runCatching{BankSmsKind.valueOf(item.optString("kind"))}.getOrDefault(BankSmsKind.UNKNOWN)
+            val status=runCatching{BankSmsStatus.valueOf(item.optString("status"))}.getOrDefault(BankSmsStatus.SUSPICIOUS)
+            val matched=item.optString("matchedBankAccountId")
+            val lastFour=item.optString("lastFourDigits")
+            val bankId=item.optString("bankId")
+            require(item.optString("fingerprint").isNotBlank() && item.optLong("receivedAt")>0L &&
+                (matched.isBlank()||bankLinkIds.contains(matched)) &&
+                (bankId.isBlank()||bankIds.contains(bankId)) &&
+                (lastFour.isBlank()||lastFour.matches(Regex("[0-9]{4}"))) &&
+                (kind!=BankSmsKind.SECURITY_CODE||item.optString("rawText").isBlank()) &&
+                (item.isNull("linkedFinanceEntryId")||item.optString("linkedFinanceEntryId").isBlank()||
+                    knownEntryIds.contains(item.optString("linkedFinanceEntryId"))) &&
+                !(status==BankSmsStatus.REGISTERED && kind in setOf(BankSmsKind.FAILED,BankSmsKind.SECURITY_CODE,BankSmsKind.UNKNOWN))) {
+                "رکورد یکی از پیامک‌های بانکی نامعتبر است."
+            }
+        }
+        val balanceHistory=root.optJSONArray("bankBalanceHistory") ?: JSONArray()
+        validateIds("سوابق موجودی بانکی",balanceHistory)
+        for(index in 0 until balanceHistory.length()) {
+            val item=balanceHistory.getJSONObject(index)
+            require(bankLinkIds.contains(item.optString("bankAccountId")) && item.optLong("observedAt")>0L) {
+                "سابقهٔ موجودی به حساب بانکی معتبری متصل نیست."
+            }
+        }
+        val smsSettings=root.optJSONObject("bankSmsSettings") ?: JSONObject()
+        require(smsSettings.optLong("lastInboxScanAt",0L)>=0L && smsSettings.optInt("lastInboxCount",0)>=0) {
+            "تنظیمات دستیار پیامک معتبر نیست."
+        }
         val settings=root.optJSONObject("userSettings") ?: JSONObject()
         require(settings.optString("currencyUnit","toman") in listOf("toman","rial")) {
             "واحد پول پشتیبان نامعتبر است."
