@@ -235,29 +235,54 @@ object BankAccountMatcher {
 }
 
 object TransactionReconciliationEngine {
-    fun findInternalTransferPairs(records: List<BankSmsRecord>, links: List<BankAccountLink>, cards: List<BankCard>,
-                                  windowMillis: Long = 24L * 60L * 60L * 1000L): List<BankSmsTransferPair> {
-        val pending = records.filter { it.status == BankSmsStatus.PENDING &&
-            it.kind in setOf(BankSmsKind.TRANSFER_OUT, BankSmsKind.TRANSFER_IN) && it.amount != null }
+    fun findInternalTransferPairs(
+        records: List<BankSmsRecord>,
+        links: List<BankAccountLink>,
+        cards: List<BankCard>,
+        windowMillis: Long = 24L * 60L * 60L * 1000L
+    ): List<BankSmsTransferPair> {
+        val pending = records.filter {
+            it.status == BankSmsStatus.PENDING &&
+                it.kind in setOf(BankSmsKind.TRANSFER_OUT, BankSmsKind.TRANSFER_IN) &&
+                it.amount != null
+        }
         val result = mutableListOf<BankSmsTransferPair>()
         val used = mutableSetOf<String>()
+
+        fun compatible(outgoing: BankSmsRecord, incoming: BankSmsRecord): Boolean {
+            if (outgoing.kind != BankSmsKind.TRANSFER_OUT ||
+                incoming.kind != BankSmsKind.TRANSFER_IN || outgoing.id == incoming.id) return false
+            val outAmount = BankSmsParser.toToman(outgoing.amount ?: return false, outgoing.amountUnit) ?: return false
+            val inAmount = BankSmsParser.toToman(incoming.amount ?: return false, incoming.amountUnit) ?: return false
+            if (outAmount != inAmount) return false
+            if (!outgoing.reference.isNullOrBlank() && !incoming.reference.isNullOrBlank() &&
+                outgoing.reference != incoming.reference) return false
+            val outTime = outgoing.transactionAt ?: outgoing.receivedAt
+            val inTime = incoming.transactionAt ?: incoming.receivedAt
+            return kotlin.math.abs(inTime - outTime) <= windowMillis
+        }
+
         pending.filter { it.kind == BankSmsKind.TRANSFER_OUT }.forEach { outgoing ->
             if (outgoing.id in used) return@forEach
             val sourceId = BankAccountMatcher.match(outgoing, links, cards) ?: return@forEach
             val source = links.firstOrNull { it.id == sourceId } ?: return@forEach
-            val amount = BankSmsParser.toToman(outgoing.amount!!, outgoing.amountUnit) ?: return@forEach
-            val incoming = pending.firstOrNull { candidate ->
-                candidate.id !in used && candidate.kind == BankSmsKind.TRANSFER_IN &&
-                    candidate.id != outgoing.id &&
-                    BankSmsParser.toToman(candidate.amount ?: -1L, candidate.amountUnit) == amount &&
-                    (outgoing.reference.isNullOrBlank() || candidate.reference.isNullOrBlank() ||
-                        outgoing.reference == candidate.reference) &&
-                    kotlin.math.abs((candidate.transactionAt ?: candidate.receivedAt) -
-                        (outgoing.transactionAt ?: outgoing.receivedAt)) <= windowMillis
-            } ?: return@forEach
+            val amount = BankSmsParser.toToman(outgoing.amount ?: return@forEach, outgoing.amountUnit)
+                ?: return@forEach
+
+            val candidates = pending.filter { it.id !in used && compatible(outgoing, it) }
+            if (candidates.size != 1) return@forEach
+            val incoming = candidates.single()
+
+            // Do not guess when another pending outgoing message could pair with this incoming message.
+            val competingOutgoing = pending.any { candidate ->
+                candidate.id !in used && candidate.id != outgoing.id && compatible(candidate, incoming)
+            }
+            if (competingOutgoing) return@forEach
+
             val destinationId = BankAccountMatcher.match(incoming, links, cards) ?: return@forEach
             val destination = links.firstOrNull { it.id == destinationId } ?: return@forEach
             if (source.financeAccountId == destination.financeAccountId) return@forEach
+
             result += BankSmsTransferPair(outgoing, incoming, sourceId, destinationId, amount)
             used += outgoing.id
             used += incoming.id
@@ -265,5 +290,6 @@ object TransactionReconciliationEngine {
         return result
     }
 
-    fun balanceDifference(ledgerBalance: Long, reportedBalance: Long?): Long? = reportedBalance?.minus(ledgerBalance)
+    fun balanceDifference(ledgerBalance: Long, reportedBalance: Long?): Long? =
+        reportedBalance?.minus(ledgerBalance)
 }
