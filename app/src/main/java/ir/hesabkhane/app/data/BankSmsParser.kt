@@ -18,7 +18,9 @@ object BankSmsClassifier {
         if (failed.any(text::contains)) return BankSmsKind.FAILED
         if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
         if (refund.any(text::contains)) return BankSmsKind.REFUND
-        if (listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains) &&\n            listOf("خرید", "برداشت", "واریز", "انتقال", "کارمزد", "خودپرداز", "پرداخت").none(text::contains)) return BankSmsKind.BALANCE
+        val hasTransactionVerb = listOf("خرید", "برداشت", "واریز", "انتقال", "کارمزد", "خودپرداز", "پرداخت").any(text::contains)
+        val hasBalanceLabel = listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains)
+        if (hasBalanceLabel && !hasTransactionVerb) return BankSmsKind.BALANCE
         if (text.contains("کارمزد")) return BankSmsKind.BANK_FEE
         if (text.contains("خودپرداز") || text.contains("ATM", true)) return BankSmsKind.ATM_WITHDRAWAL
         if (transfer.any { text.contains(it, true) }) {
