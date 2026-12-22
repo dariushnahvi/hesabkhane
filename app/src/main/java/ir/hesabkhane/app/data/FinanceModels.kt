@@ -90,7 +90,11 @@ data class BackupPreview(
     val budgetCount:Int,
     val recurringCount:Int,
     val billCount:Int,
-    val customCategoryCount:Int
+    val customCategoryCount:Int,
+    val bankCount:Int=0,
+    val bankAccountCount:Int=0,
+    val bankCardCount:Int=0,
+    val bankSmsCount:Int=0
 ) {
     fun asPersianText():String = listOf(
         "حساب‌ها: $accountCount",
@@ -103,6 +107,10 @@ data class BackupPreview(
         "تراکنش‌های تکرارشونده: $recurringCount",
         "یادآورهای قبض: $billCount",
         "دسته‌بندی‌های سفارشی: $customCategoryCount",
+        "بانک‌ها: $bankCount",
+        "حساب‌های بانکی متصل: $bankAccountCount",
+        "کارت‌ها: $bankCardCount",
+        "پیامک‌های ذخیره‌شده: $bankSmsCount",
         "با تأیید بازیابی، داده‌های فعلی جایگزین این اطلاعات می‌شوند."
     ).joinToString("\n",prefix="تاریخ ساخت: "+
         java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale("fa")).format(java.util.Date(createdAt))+"\n")
