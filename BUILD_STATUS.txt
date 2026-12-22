@@ -1,4 +1,4 @@
-HesabKhane 0.7.1 (versionCode 9)
+HesabKhane 0.8.0 (versionCode 10)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -27,7 +27,10 @@ Implemented:
 - Optional Android due-date reminders
 - Asset list with quantities and estimated values
 - Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
-- CSV export for transactions
+- CSV export for transactions, accounts, assets, installment payments and summary reports
+- Monthly category budgets with threshold warnings
+- Arbitrary date-range reports and equal-length period comparisons
+- Backup validation and preview before explicit restore confirmation
 - Internal savings transfers are excluded from the visible account-to-account transfer history
 - AES-256-GCM at-rest encryption for local finance data with an Android Keystore key
 - Backward-compatible one-time migration of existing plaintext local data
