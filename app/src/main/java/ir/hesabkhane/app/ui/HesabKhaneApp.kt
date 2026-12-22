@@ -916,6 +916,7 @@ fun HesabKhaneApp() {
         EntryDialog(
             initial = editingEntry,
             accounts = accounts,
+            categories = (customCategories + entries.map{it.category}).distinct(),
             onDismiss = { showEntryDialog = false; editingEntryId = null },
             onSave = { saveEntry(it) }
         )
