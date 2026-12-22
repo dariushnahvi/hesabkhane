@@ -724,7 +724,8 @@ private fun utcDateToLocalDayStart(timestamp: Long): Long {
 }
 
 private fun formatDate(millis: Long): String = runCatching {
-    val formatter = android.icu.text.SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("fa-IR"))
-    formatter.calendar = android.icu.util.PersianCalendar()
+    val persianLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
+    val formatter = android.icu.text.SimpleDateFormat("d MMMM yyyy", persianLocale)
+    formatter.calendar = android.icu.util.Calendar.getInstance(persianLocale)
     formatter.format(Date(millis))
 }.getOrDefault("")
