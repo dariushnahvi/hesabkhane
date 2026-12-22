@@ -319,7 +319,10 @@ object LocalFinanceStore {
             BankProfile(item.optString("id"), item.optString("bankName"), item.optString("bankCode"),
                 item.optString("senderPatterns"), item.optBoolean("active", true))
         }
-        return stored.ifEmpty { BankPatternRegistry.defaultProfiles() }
+        if (stored.isNotEmpty()) return stored
+        val defaults = BankPatternRegistry.defaultProfiles()
+        saveBankProfiles(context, defaults)
+        return defaults
     }
 
     fun saveBankProfiles(context: Context, profiles: List<BankProfile>) {
