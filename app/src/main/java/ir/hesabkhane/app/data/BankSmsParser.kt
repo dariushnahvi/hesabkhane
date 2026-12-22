@@ -110,7 +110,8 @@ object BankSmsParser {
         val text = normalize(rawText)
         val kind = BankSmsClassifier.classify(text)
         val profile = BankPatternRegistry.detect(sender, text, profiles)
-        val reference = referencePattern.find(text)?.groupValues?.getOrNull(1)
+        val extractedReference = referencePattern.find(text)?.groupValues?.getOrNull(1)
+        val reference = extractedReference?.takeUnless { it.matches(Regex("[0-9]{12,19}")) }
         val fingerprint = SmsDeduplicationEngine.fingerprint(sender, text, reference, profile?.id)
 
         if (kind == BankSmsKind.SECURITY_CODE) {
@@ -133,7 +134,7 @@ object BankSmsParser {
         val cardNumber = longCardPattern.find(text)?.value?.filter(Char::isDigit)?.takeLast(4)
             ?: cardPattern.find(text)?.groupValues?.getOrNull(1)
         val maskedAccount = Regex("(?:حساب|شماره\\s*حساب)\\s*[:：-]?\\s*(?:\\*+|x+)?([0-9]{4,6})", RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.getOrNull(1)?.let { "••••$it" }
+            .find(text)?.groupValues?.getOrNull(1)?.takeLast(4)?.let { "••••$it" }
         val txAt = parseTransactionDate(text)
         val hasType = kind !in setOf(BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL, BankSmsKind.SECURITY_CODE)
         val hasValue = amount != null || reported != null || available != null
@@ -221,7 +222,9 @@ object BankAccountMatcher {
     fun match(record: BankSmsRecord, links: List<BankAccountLink>, cards: List<BankCard>): String? {
         val cardMatches = if (record.lastFourDigits.isNullOrBlank()) emptyList() else {
             cards.filter { it.active && it.lastFourDigits == record.lastFourDigits }
-                .mapNotNull { card -> links.firstOrNull { it.id == card.bankAccountId }?.id }.distinct()
+                .mapNotNull { card -> links.firstOrNull {
+                    it.id == card.bankAccountId && (record.bankId.isNullOrBlank() || it.bankId == record.bankId)
+                }?.id }.distinct()
         }
         if (cardMatches.size == 1) return cardMatches.single()
         if (cardMatches.size > 1) return null
