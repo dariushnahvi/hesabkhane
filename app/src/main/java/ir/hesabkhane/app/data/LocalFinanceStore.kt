@@ -314,9 +314,149 @@ object LocalFinanceStore {
         writeValue(context,"userSettings",item.toString())
     }
 
+    fun loadBankProfiles(context: Context): List<BankProfile> {
+        val stored = readArray(context, "bankProfiles") { item ->
+            BankProfile(item.optString("id"), item.optString("bankName"), item.optString("bankCode"),
+                item.optString("senderPatterns"), item.optBoolean("active", true))
+        }
+        return stored.ifEmpty { BankPatternRegistry.defaultProfiles() }
+    }
+
+    fun saveBankProfiles(context: Context, profiles: List<BankProfile>) {
+        val array = JSONArray()
+        profiles.forEach { profile -> array.put(JSONObject().apply {
+            put("id", profile.id); put("bankName", profile.bankName); put("bankCode", profile.bankCode)
+            put("senderPatterns", profile.senderPatterns); put("active", profile.active)
+        }) }
+        writeValue(context, "bankProfiles", array.toString())
+    }
+
+    fun loadBankAccountLinks(context: Context): List<BankAccountLink> =
+        readArray(context, "bankAccountLinks") { item ->
+            BankAccountLink(
+                id=item.optString("id"), bankId=item.optString("bankId"),
+                financeAccountId=item.optString("financeAccountId"), accountTitle=item.optString("accountTitle"),
+                maskedAccountNumber=item.optString("maskedAccountNumber"),
+                reportedBankBalance=nullableLong(item,"reportedBankBalance"),
+                availableBalance=nullableLong(item,"availableBalance"),
+                blockedBalance=nullableLong(item,"blockedBalance"),
+                lastReconciledAt=nullableLong(item,"lastReconciledAt")
+            )
+        }
+
+    fun saveBankAccountLinks(context: Context, links: List<BankAccountLink>) {
+        val array=JSONArray()
+        links.forEach { link -> array.put(JSONObject().apply {
+            put("id",link.id);put("bankId",link.bankId);put("financeAccountId",link.financeAccountId)
+            put("accountTitle",link.accountTitle);put("maskedAccountNumber",link.maskedAccountNumber)
+            put("reportedBankBalance",link.reportedBankBalance ?: JSONObject.NULL)
+            put("availableBalance",link.availableBalance ?: JSONObject.NULL)
+            put("blockedBalance",link.blockedBalance ?: JSONObject.NULL)
+            put("lastReconciledAt",link.lastReconciledAt ?: JSONObject.NULL)
+        }) }
+        writeValue(context,"bankAccountLinks",array.toString())
+    }
+
+    fun loadBankCards(context: Context): List<BankCard> =
+        readArray(context,"bankCards") { item ->
+            BankCard(item.optString("id"),item.optString("bankAccountId"),item.optString("lastFourDigits"),
+                item.optString("maskedCardNumber"),item.optString("cardTitle"),item.optBoolean("active",true))
+        }
+
+    fun saveBankCards(context: Context,cards:List<BankCard>) {
+        val array=JSONArray()
+        cards.forEach { card -> array.put(JSONObject().apply {
+            put("id",card.id);put("bankAccountId",card.bankAccountId);put("lastFourDigits",card.lastFourDigits)
+            put("maskedCardNumber",card.maskedCardNumber);put("cardTitle",card.cardTitle);put("active",card.active)
+        }) }
+        writeValue(context,"bankCards",array.toString())
+    }
+
+    fun loadBankSmsRecords(context: Context): List<BankSmsRecord> =
+        readArray(context,"bankSmsRecords") { item ->
+            BankSmsRecord(
+                id=item.optString("id"),fingerprint=item.optString("fingerprint"),sender=item.optString("sender"),
+                bankId=item.optString("bankId").takeIf(String::isNotBlank),bankName=item.optString("bankName"),
+                kind=runCatching { BankSmsKind.valueOf(item.optString("kind")) }.getOrDefault(BankSmsKind.UNKNOWN),
+                amount=nullableLong(item,"amount"),
+                amountUnit=runCatching { BankSmsUnit.valueOf(item.optString("amountUnit")) }.getOrDefault(BankSmsUnit.UNKNOWN),
+                transactionAt=nullableLong(item,"transactionAt"),receivedAt=item.optLong("receivedAt"),
+                lastFourDigits=item.optString("lastFourDigits").takeIf(String::isNotBlank),
+                maskedAccountNumber=item.optString("maskedAccountNumber").takeIf(String::isNotBlank),
+                reference=item.optString("reference").takeIf(String::isNotBlank),
+                reportedBalance=nullableLong(item,"reportedBalance"),availableBalance=nullableLong(item,"availableBalance"),
+                blockedBalance=nullableLong(item,"blockedBalance"),
+                confidence=runCatching { BankSmsConfidence.valueOf(item.optString("confidence")) }.getOrDefault(BankSmsConfidence.LOW),
+                status=runCatching { BankSmsStatus.valueOf(item.optString("status")) }.getOrDefault(BankSmsStatus.PENDING),
+                rawText=item.optString("rawText"),
+                matchedBankAccountId=item.optString("matchedBankAccountId").takeIf(String::isNotBlank),
+                linkedFinanceEntryId=item.optString("linkedFinanceEntryId").takeIf(String::isNotBlank),
+                linkedTransferId=item.optString("linkedTransferId").takeIf(String::isNotBlank),
+                reversalOfEntryId=item.optString("reversalOfEntryId").takeIf(String::isNotBlank),
+                note=item.optString("note")
+            )
+        }
+
+    fun saveBankSmsRecords(context: Context, records: List<BankSmsRecord>) {
+        val array=JSONArray()
+        records.take(500).forEach { record -> array.put(JSONObject().apply {
+            put("id",record.id);put("fingerprint",record.fingerprint);put("sender",record.sender)
+            put("bankId",record.bankId ?: JSONObject.NULL);put("bankName",record.bankName)
+            put("kind",record.kind.name);put("amount",record.amount ?: JSONObject.NULL)
+            put("amountUnit",record.amountUnit.name);put("transactionAt",record.transactionAt ?: JSONObject.NULL)
+            put("receivedAt",record.receivedAt);put("lastFourDigits",record.lastFourDigits ?: JSONObject.NULL)
+            put("maskedAccountNumber",record.maskedAccountNumber ?: JSONObject.NULL);put("reference",record.reference ?: JSONObject.NULL)
+            put("reportedBalance",record.reportedBalance ?: JSONObject.NULL);put("availableBalance",record.availableBalance ?: JSONObject.NULL)
+            put("blockedBalance",record.blockedBalance ?: JSONObject.NULL);put("confidence",record.confidence.name)
+            put("status",record.status.name);put("rawText",record.rawText)
+            put("matchedBankAccountId",record.matchedBankAccountId ?: JSONObject.NULL)
+            put("linkedFinanceEntryId",record.linkedFinanceEntryId ?: JSONObject.NULL)
+            put("linkedTransferId",record.linkedTransferId ?: JSONObject.NULL)
+            put("reversalOfEntryId",record.reversalOfEntryId ?: JSONObject.NULL);put("note",record.note)
+        }) }
+        writeValue(context,"bankSmsRecords",array.toString())
+    }
+
+    fun loadBankBalanceHistory(context: Context): List<BankBalanceHistory> =
+        readArray(context,"bankBalanceHistory") { item ->
+            BankBalanceHistory(item.optString("id"),item.optString("bankAccountId"),
+                nullableLong(item,"reportedBalance"),nullableLong(item,"availableBalance"),
+                nullableLong(item,"blockedBalance"),item.optLong("observedAt"),
+                item.optString("smsRecordId").takeIf(String::isNotBlank),item.optString("note"))
+        }
+
+    fun saveBankBalanceHistory(context: Context, history: List<BankBalanceHistory>) {
+        val array=JSONArray()
+        history.take(1000).forEach { row -> array.put(JSONObject().apply {
+            put("id",row.id);put("bankAccountId",row.bankAccountId)
+            put("reportedBalance",row.reportedBalance ?: JSONObject.NULL)
+            put("availableBalance",row.availableBalance ?: JSONObject.NULL)
+            put("blockedBalance",row.blockedBalance ?: JSONObject.NULL)
+            put("observedAt",row.observedAt);put("smsRecordId",row.smsRecordId ?: JSONObject.NULL)
+            put("note",row.note)
+        }) }
+        writeValue(context,"bankBalanceHistory",array.toString())
+    }
+
+    fun loadBankSmsSettings(context: Context): BankSmsSettings = runCatching {
+        val item=JSONObject(readValue(context,"bankSmsSettings"))
+        BankSmsSettings(item.optBoolean("inboxScanEnabled"),item.optBoolean("liveReceiveEnabled"),
+            item.optLong("lastInboxScanAt"),item.optInt("lastInboxCount"))
+    }.getOrDefault(BankSmsSettings())
+
+    fun saveBankSmsSettings(context: Context, settings: BankSmsSettings) {
+        writeValue(context,"bankSmsSettings",JSONObject().apply {
+            put("inboxScanEnabled",settings.inboxScanEnabled);put("liveReceiveEnabled",settings.liveReceiveEnabled)
+            put("lastInboxScanAt",settings.lastInboxScanAt);put("lastInboxCount",settings.lastInboxCount)
+        }.toString())
+    }
+
+    private fun nullableLong(item: JSONObject, key: String): Long? =
+        if (!item.has(key) || item.isNull(key)) null else item.optLong(key)
+
     fun exportBackup(context: Context): String = JSONObject().apply {
-        put("format","hesabkhane-backup"); put("version",3); put("createdAt",System.currentTimeMillis())
-        listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories").forEach {
+        put("format","hesabkhane-backup"); put("version",4); put("createdAt",System.currentTimeMillis())
+        listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories","bankProfiles","bankAccountLinks","bankCards","bankSmsRecords","bankBalanceHistory").forEach {
             put(it,JSONArray(readValue(context,it)))
         }
         put("userSettings",JSONObject(readValue(context,"userSettings")))
@@ -325,7 +465,7 @@ object LocalFinanceStore {
     fun previewBackup(json:String):BackupPreview {
         val root=JSONObject(json)
         require(root.optString("format")=="hesabkhane-backup") { "فایل پشتیبان حساب‌خانه معتبر نیست." }
-        require(root.optInt("version") in 1..3) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود." }
+        require(root.optInt("version") in 1..4) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود." }
         val required=listOf("entries","goals","accounts","transfers","installments","assets")
         val arrays=required.associateWith { key ->
             root.optJSONArray(key) ?: throw IllegalArgumentException("بخش «$key» در پشتیبان وجود ندارد.")
@@ -463,14 +603,18 @@ object LocalFinanceStore {
             budgetCount=budgets.length(),
             recurringCount=recurring.length(),
             billCount=bills.length(),
-            customCategoryCount=categories.length()
+            customCategoryCount=categories.length(),
+            bankCount=(root.optJSONArray("bankProfiles")?.length() ?: 0),
+            bankAccountCount=(root.optJSONArray("bankAccountLinks")?.length() ?: 0),
+            bankCardCount=(root.optJSONArray("bankCards")?.length() ?: 0),
+            bankSmsCount=(root.optJSONArray("bankSmsRecords")?.length() ?: 0)
         )
     }
 
     fun importBackup(context:Context,json:String) {
         previewBackup(json)
         val root=JSONObject(json)
-        val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories")
+        val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories","bankProfiles","bankAccountLinks","bankCards","bankSmsRecords","bankBalanceHistory")
         val values=keys.associateWith { root.optJSONArray(it)?.toString() ?: "[]" }.toMutableMap()
         values["userSettings"]=root.optJSONObject("userSettings")?.toString() ?: "{}"
         writeValues(context,values)
