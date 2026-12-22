@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - "README.md"
       - "BUILD_STATUS.txt"
+      - "ROADMAP.md"
+      - "PRIVACY_POLICY.md"
+      - "CHANGELOG.md"
+      - "STORE_LISTING_FA.md"
   pull_request:
   workflow_dispatch:
 
@@ -72,9 +76,9 @@ jobs:
           mkdir -p app/signing
           printf '%s' "$HESABKHANE_KEYSTORE_BASE64" | base64 --decode > "$HESABKHANE_RELEASE_STORE_FILE"
 
-      - name: Build signed release APK
+      - name: Build signed release APK and AAB
         if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon assembleRelease bundleRelease
 
       - name: Verify signed release APK
         if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
@@ -86,6 +90,19 @@ jobs:
         with:
           name: hesabkhane-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify signed release AAB
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        run: test -s app/build/outputs/bundle/release/app-release.aab
+
+      - name: Upload signed release AAB
+        if: ${{ env.HESABKHANE_KEYSTORE_BASE64 != '' && env.HESABKHANE_RELEASE_STORE_PASSWORD != '' && env.HESABKHANE_RELEASE_KEY_ALIAS != '' && env.HESABKHANE_RELEASE_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabkhane-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
