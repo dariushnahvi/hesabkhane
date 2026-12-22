@@ -380,63 +380,72 @@ fun SavingsScreen(
     }
 }
 @Composable
-fun ReportsScreen(entries: List<FinanceEntry>, assets: List<AssetItem>) {
-    val now = Calendar.getInstance()
-    val monthEntries = entries.filter { entry ->
-        val c = Calendar.getInstance().apply { timeInMillis = entry.createdAt }
-        c.get(Calendar.YEAR) == now.get(Calendar.YEAR) && c.get(Calendar.MONTH) == now.get(Calendar.MONTH)
-    }
-    val income = monthEntries.filter { it.isIncome }.sumOf { it.amount }
-    val expense = monthEntries.filterNot { it.isIncome }.sumOf { it.amount }
-    val categories = monthEntries.filterNot { it.isIncome }.groupBy { it.category }
-        .mapValues { (_, values) -> values.sumOf { it.amount } }
-        .toList().sortedByDescending { it.second }.take(6)
-    val maxCategory = categories.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
-    val assetValue = assets.sumOf { it.estimatedValue }
-
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+fun ReportsScreen(entries:List<FinanceEntry>,assets:List<AssetItem>) {
+    var from by rememberSaveable { mutableStateOf(Calendar.getInstance().apply {
+        set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+    }.timeInMillis) }
+    var to by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
+    var pickFrom by rememberSaveable { mutableStateOf(false) }; var pickTo by rememberSaveable { mutableStateOf(false) }
+    val endExclusive=Calendar.getInstance().apply { timeInMillis=to;add(Calendar.DAY_OF_MONTH,1) }.timeInMillis
+    val current=entries.filter { it.createdAt>=from && it.createdAt<endExclusive }
+    val duration=(endExclusive-from).coerceAtLeast(86_400_000L)
+    val previous=entries.filter { it.createdAt>=from-duration && it.createdAt<from }
+    val income=current.filter { it.isIncome }.sumOf { it.amount }
+    val expense=current.filterNot { it.isIncome }.sumOf { it.amount }
+    val oldIncome=previous.filter { it.isIncome }.sumOf { it.amount }
+    val oldExpense=previous.filterNot { it.isIncome }.sumOf { it.amount }
+    val categories=current.filterNot { it.isIncome }.groupBy { it.category }.mapValues { it.value.sumOf { row->row.amount } }
+        .toList().sortedByDescending { it.second }.take(8)
+    val maxCategory=categories.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+    val dateFmt=java.text.SimpleDateFormat("yyyy/MM/dd",java.util.Locale("fa"))
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),contentPadding=PaddingValues(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-            Text("گزارش مالی ماه جاری", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
-            Text("بر اساس تراکنش‌های ثبت‌شده در همین ماه", color = Muted, fontSize = 11.sp)
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard("درآمد", income, AppGreen, Modifier.weight(1f))
-                MetricCard("هزینه", expense, AppRed, Modifier.weight(1f))
+            Text("گزارش مالی",fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick={pickFrom=true},modifier=Modifier.weight(1f)){Text("از: ${dateFmt.format(Date(from))}")}
+                OutlinedButton(onClick={pickTo=true},modifier=Modifier.weight(1f)){Text("تا: ${dateFmt.format(Date(to))}")}
             }
         }
+        item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            MetricCard("درآمد",income,AppGreen,Modifier.weight(1f));MetricCard("هزینه",expense,AppRed,Modifier.weight(1f))
+        } }
+        item { MetricCard("خالص این بازه",income-expense,if(income>=expense)AppGreen else AppRed,Modifier.fillMaxWidth()) }
         item {
-            MetricCard("ماندهٔ ماه", income - expense, if (income >= expense) AppGreen else AppRed, Modifier.fillMaxWidth())
-        }
-        item { MetricCard("ارزش تقریبی دارایی‌ها", assetValue, Ink, Modifier.fillMaxWidth()) }
-        item { SectionTitle("هزینه بر اساس دسته‌بندی") }
-        if (categories.isEmpty()) item { EmptyCard("هزینه‌ای در این ماه ثبت نشده", "با ثبت هزینه‌ها، نمودار دسته‌بندی اینجا نمایش داده می‌شود.") }
-        else items(categories, key = { it.first }) { (category, amount) ->
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(category, fontWeight = FontWeight.Medium)
-                    Text("${MoneyFormat.formatToman(amount)} تومان", color = Muted, fontSize = 11.sp)
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("مقایسه با بازهٔ قبلی هم‌طول",fontWeight=FontWeight.Bold)
+                    Text("درآمد قبلی: ${MoneyFormat.formatToman(oldIncome)} تومان",color=Muted,fontSize=11.sp)
+                    Text("هزینهٔ قبلی: ${MoneyFormat.formatToman(oldExpense)} تومان",color=Muted,fontSize=11.sp)
+                    Text("خالص قبلی: ${MoneyFormat.formatToman(oldIncome-oldExpense)} تومان",
+                        color=if(oldIncome>=oldExpense)AppGreen else AppRed,fontWeight=FontWeight.SemiBold)
                 }
-                LinearProgressIndicator(
-                    progress = { (amount.toFloat() / maxCategory.toFloat()).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = AppGreen
-                )
             }
         }
-        item {
-            SectionTitle("جمع‌بندی کل دوره")
-            val allIncome = entries.filter { it.isIncome }.sumOf { it.amount }
-            val allExpense = entries.filterNot { it.isIncome }.sumOf { it.amount }
-            MetricCard("خالص ثبت‌شده از ابتدا", allIncome - allExpense, if (allIncome >= allExpense) AppGreen else AppRed, Modifier.fillMaxWidth())
+        item { MetricCard("ارزش تقریبی دارایی‌ها",assets.sumOf { it.estimatedValue },Ink,Modifier.fillMaxWidth()) }
+        item { SectionTitle("هزینه بر اساس دسته‌بندی") }
+        if(categories.isEmpty()) item { EmptyCard("هزینه‌ای در این بازه ثبت نشده","بازهٔ گزارش یا تراکنش‌ها را بررسی کن.") }
+        else items(categories,key={it.first}) { (category,amount)->
+            Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text(category,fontWeight=FontWeight.Medium);Text("${MoneyFormat.formatToman(amount)} تومان",color=Muted,fontSize=11.sp)
+                }
+                LinearProgressIndicator(progress={(amount.toFloat()/maxCategory).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=AppGreen)
+            }
         }
+    }
+    if(pickFrom) {
+        val state=rememberDatePickerState(initialSelectedDateMillis=from)
+        DatePickerDialog(onDismissRequest={pickFrom=false},
+            confirmButton={TextButton(onClick={state.selectedDateMillis?.let{from=it};if(from>to)to=from;pickFrom=false}){Text("انتخاب شروع")}},
+            dismissButton={TextButton(onClick={pickFrom=false}){Text("انصراف")}}){DatePicker(state=state,showModeToggle=false)}
+    }
+    if(pickTo) {
+        val state=rememberDatePickerState(initialSelectedDateMillis=to)
+        DatePickerDialog(onDismissRequest={pickTo=false},
+            confirmButton={TextButton(onClick={state.selectedDateMillis?.let{to=it};if(to<from)from=to;pickTo=false}){Text("انتخاب پایان")}},
+            dismissButton={TextButton(onClick={pickTo=false}){Text("انصراف")}}){DatePicker(state=state,showModeToggle=false)}
     }
 }
-
 @Composable
 fun InstallmentsScreen(
     plans: List<InstallmentPlan>,
@@ -579,10 +588,11 @@ fun MarketScreen(
 }
 
 @Composable
-fun MoreScreen(onNavigate: (String) -> Unit, onExportCsv: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit) {
+fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()->Unit,onRestore:()->Unit) {
     val options = listOf(
         Triple("پس‌انداز", "هدف‌های پس‌انداز و پیشرفت", "SAVINGS"),
-        Triple("گزارش‌ها", "گزارش ماهانه و دسته‌بندی هزینه‌ها", "REPORTS"),
+        Triple("گزارش‌ها","گزارش بازهٔ دلخواه و مقایسهٔ دوره‌ها","REPORTS"),
+        Triple("بودجه‌بندی","سقف هزینهٔ ماهانه و هشدار نزدیک‌شدن به آن","BUDGETS"),
         Triple("اقساط و بدهی‌ها", "سررسیدها و پرداخت اقساط", "INSTALLMENTS"),
         Triple("دارایی‌ها", "ارزش تقریبی طلا، ملک و سایر دارایی‌ها", "ASSETS"),
         Triple("نرخ طلا و ارز", "قیمت‌های بازار آزاد با زمان به‌روزرسانی", "MARKET")
@@ -605,7 +615,11 @@ fun MoreScreen(onNavigate: (String) -> Unit, onExportCsv: () -> Unit, onBackup: 
         }
         item { SectionTitle("خروجی و پشتیبان‌گیری") }
         item {
-            Button(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) { Text("خروجی تراکنش‌ها (CSV سازگار با Excel)") }
+            Button(onClick={onExportCsv("entries")},modifier=Modifier.fillMaxWidth()){Text("خروجی تراکنش‌ها (CSV)")}
+            OutlinedButton(onClick={onExportCsv("accounts")},modifier=Modifier.fillMaxWidth()){Text("خروجی حساب‌ها (CSV)")}
+            OutlinedButton(onClick={onExportCsv("assets")},modifier=Modifier.fillMaxWidth()){Text("خروجی دارایی‌ها (CSV)")}
+            OutlinedButton(onClick={onExportCsv("installments")},modifier=Modifier.fillMaxWidth()){Text("خروجی پرداخت اقساط (CSV)")}
+            OutlinedButton(onClick={onExportCsv("reports")},modifier=Modifier.fillMaxWidth()){Text("خروجی خلاصهٔ گزارش (CSV)")}
             OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("ساخت پشتیبان رمزگذاری‌شده") }
             OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("بازیابی پشتیبان رمزگذاری‌شده") }
         }
