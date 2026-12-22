@@ -1,0 +1,182 @@
+package ir.hesabkhane.app.data
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.net.Uri
+import android.provider.Telephony
+import android.telephony.SmsMessage
+import android.content.BroadcastReceiver
+import android.util.Log
+import java.util.UUID
+
+object BankSmsProcessor {
+    fun importMessage(
+        context: Context,
+        sender: String,
+        body: String,
+        receivedAt: Long = System.currentTimeMillis()
+    ): BankSmsRecord? {
+        val safeBody = body.take(6000)
+        val profiles = LocalFinanceStore.loadBankProfiles(context)
+        val parsed = BankSmsParser.parse(sender, safeBody, receivedAt, profiles)
+        val current = LocalFinanceStore.loadBankSmsRecords(context)
+        if (current.any { it.fingerprint == parsed.record.fingerprint }) return null
+
+        val links = LocalFinanceStore.loadBankAccountLinks(context)
+        val cards = LocalFinanceStore.loadBankCards(context)
+        val matched = BankAccountMatcher.match(parsed.record, links, cards)
+        val record = parsed.record.copy(matchedBankAccountId = matched)
+        LocalFinanceStore.saveBankSmsRecords(context, listOf(record) + current)
+        return record
+    }
+
+    fun refreshAccountMatch(context: Context, record: BankSmsRecord): BankSmsRecord {
+        val match = BankAccountMatcher.match(
+            record,
+            LocalFinanceStore.loadBankAccountLinks(context),
+            LocalFinanceStore.loadBankCards(context)
+        )
+        return record.copy(matchedBankAccountId = match)
+    }
+
+    fun updateRecord(context: Context, updated: BankSmsRecord) {
+        val rows = LocalFinanceStore.loadBankSmsRecords(context).toMutableList()
+        val index = rows.indexOfFirst { it.id == updated.id }
+        if (index >= 0) rows[index] = updated else rows.add(0, updated)
+        LocalFinanceStore.saveBankSmsRecords(context, rows)
+    }
+
+    fun deleteRecord(context: Context, id: String) {
+        LocalFinanceStore.saveBankSmsRecords(
+            context, LocalFinanceStore.loadBankSmsRecords(context).filterNot { it.id == id }
+        )
+    }
+
+    fun recordBankBalance(context: Context, record: BankSmsRecord, link: BankAccountLink, amountUnit: BankSmsUnit): String? {
+        val observedAt = record.transactionAt ?: record.receivedAt
+        if (link.lastReconciledAt != null && observedAt < link.lastReconciledAt) {
+            return "این پیامک قدیمی‌تر از آخرین موجودی ثبت‌شده است؛ موجودی حساب تغییر نکرد."
+        }
+        val reported = record.reportedBalance?.let { BankSmsParser.toToman(it, amountUnit) }
+        val available = record.availableBalance?.let { BankSmsParser.toToman(it, amountUnit) }
+        val blocked = record.blockedBalance?.let { BankSmsParser.toToman(it, amountUnit) }
+        if (reported == null && available == null && blocked == null) {
+            return "پیامک موجودی قابل ثبت ندارد یا واحد آن مشخص نیست."
+        }
+        val updated = link.copy(
+            reportedBankBalance = reported ?: link.reportedBankBalance,
+            availableBalance = available ?: link.availableBalance,
+            blockedBalance = blocked ?: link.blockedBalance,
+            lastReconciledAt = observedAt
+        )
+        val links = LocalFinanceStore.loadBankAccountLinks(context).toMutableList()
+        val index = links.indexOfFirst { it.id == link.id }
+        if (index < 0) return "حساب بانکی متصل پیدا نشد."
+        links[index] = updated
+        LocalFinanceStore.saveBankAccountLinks(context, links)
+        val history = BankBalanceHistory(
+            id = UUID.randomUUID().toString(), bankAccountId = link.id,
+            reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
+            observedAt = observedAt, smsRecordId = record.id, note = "به‌روزرسانی از پیامک بانکی"
+        )
+        LocalFinanceStore.saveBankBalanceHistory(context, listOf(history) + LocalFinanceStore.loadBankBalanceHistory(context))
+        updateRecord(context, record.copy(status = BankSmsStatus.REGISTERED, matchedBankAccountId = link.id,
+            note = "موجودی بانکی به‌روزرسانی شد؛ ماندهٔ دفتر دست‌نخورده باقی ماند."))
+        return null
+    }
+}
+
+object BankBalanceRepository {
+    fun accounts(context: Context) = LocalFinanceStore.loadBankAccountLinks(context)
+    fun history(context: Context) = LocalFinanceStore.loadBankBalanceHistory(context)
+    fun cards(context: Context) = LocalFinanceStore.loadBankCards(context)
+    fun record(context: Context, link: BankAccountLink, row: BankBalanceHistory) {
+        val links = LocalFinanceStore.loadBankAccountLinks(context).toMutableList()
+        val index = links.indexOfFirst { it.id == link.id }
+        if (index >= 0) {
+            links[index] = link
+            LocalFinanceStore.saveBankAccountLinks(context, links)
+            LocalFinanceStore.saveBankBalanceHistory(context, listOf(row) + LocalFinanceStore.loadBankBalanceHistory(context))
+        }
+    }
+}
+
+object SmsShareReceiver {
+    data class SharedMessage(val sender: String, val body: String)
+
+    fun extract(context: Context, intent: Intent?): SharedMessage? {
+        if (intent == null) return null
+        val body = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            else -> null
+        }?.trim()?.takeIf(String::isNotBlank) ?: return null
+        val sender = intent.getStringExtra("address")
+            ?: intent.getStringExtra("sender")
+            ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            ?: "اشتراک‌گذاری پیامک"
+        return SharedMessage(sender.take(120), body.take(6000))
+    }
+}
+
+object SmsInboxRepository {
+    fun hasReadPermission(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+
+    fun hasReceivePermission(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
+    fun scanLatest(context: Context, limit: Int = 200): Int {
+        check(hasReadPermission(context)) { "برای خواندن صندوق پیامک، مجوز READ_SMS لازم است." }
+        val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
+        val projection = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
+        var imported = 0
+        val cursor: Cursor? = context.contentResolver.query(
+            uri, projection, null, null, Telephony.Sms.DATE + " DESC LIMIT " + limit.coerceIn(1, 500)
+        )
+        cursor?.use { rows ->
+            val addressIndex = rows.getColumnIndex(Telephony.Sms.ADDRESS)
+            val bodyIndex = rows.getColumnIndex(Telephony.Sms.BODY)
+            val dateIndex = rows.getColumnIndex(Telephony.Sms.DATE)
+            while (rows.moveToNext()) {
+                val sender = if (addressIndex >= 0) rows.getString(addressIndex).orEmpty() else ""
+                val body = if (bodyIndex >= 0) rows.getString(bodyIndex).orEmpty() else ""
+                val received = if (dateIndex >= 0) rows.getLong(dateIndex) else System.currentTimeMillis()
+                if (body.isNotBlank() && BankSmsProcessor.importMessage(context, sender, body, received) != null) {
+                    imported++
+                }
+            }
+        }
+        val settings = LocalFinanceStore.loadBankSmsSettings(context)
+        LocalFinanceStore.saveBankSmsSettings(context, settings.copy(lastInboxScanAt = System.currentTimeMillis(), lastInboxCount = imported))
+        return imported
+    }
+}
+
+class SmsTransactionReviewViewModel(private val context: Context) {
+    fun importShared(sender: String, body: String): BankSmsRecord? =
+        BankSmsProcessor.importMessage(context, sender, body)
+
+    fun importReceived(sender: String, body: String, timestamp: Long): BankSmsRecord? =
+        BankSmsProcessor.importMessage(context, sender, body, timestamp)
+}
+
+class BankSmsBroadcastReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val settings = LocalFinanceStore.loadBankSmsSettings(context)
+        if (!settings.liveReceiveEnabled || !SmsInboxRepository.hasReceivePermission(context)) return
+        val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }.getOrNull() ?: return
+        if (messages.isEmpty()) return
+        val sender = messages.firstOrNull()?.originatingAddress.orEmpty()
+        val body = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
+        val timestamp = messages.minOfOrNull(SmsMessage::getTimestampMillis) ?: System.currentTimeMillis()
+        if (body.isNotBlank()) {
+            runCatching { BankSmsProcessor.importMessage(context, sender, body, timestamp) }
+                .onFailure { Log.w("HesabKhaneSms", "Unable to store incoming bank message") }
+        }
+    }
+}
