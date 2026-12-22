@@ -131,6 +131,8 @@ fun HesabKhaneApp() {
     var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var pinError by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinSetupError by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinRemoveError by rememberSaveable { mutableStateOf<String?>(null) }
     var showBudgetDialog by rememberSaveable { mutableStateOf(false) }
     var editingBudgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var csvExportType by rememberSaveable { mutableStateOf("entries") }
@@ -862,8 +864,8 @@ fun HesabKhaneApp() {
                             onCalendar={updateSettings(userSettings.copy(usePersianCalendar=it))},
                             onHideAmounts={updateSettings(userSettings.copy(hideAmounts=it))},
                             onReminders={requestReminders()},
-                            onSetPin={showPinSetupDialog=true},
-                            onRemovePin={showPinRemoveDialog=true},
+                            onSetPin={pinSetupError=null;showPinSetupDialog=true},
+                            onRemovePin={pinRemoveError=null;showPinRemoveDialog=true},
                             onLockNow={isLocked=pinConfigured}
                         )
                         Screen.BUDGETS -> BudgetsScreen(budgets,entries,
@@ -1039,32 +1041,45 @@ fun HesabKhaneApp() {
     )
     if(showPinSetupDialog) PinSetupDialog(
         pinEnabled=pinConfigured,
-        onDismiss={showPinSetupDialog=false},
+        error=pinSetupError,
+        onDismiss={showPinSetupDialog=false;pinSetupError=null},
         onSave={newPin,currentPin->
             if(pinConfigured && (currentPin==null || !PinSecurity.verify(context,currentPin))) {
-                message="PIN فعلی درست نیست."
+                pinSetupError=pinFailureMessage(context,"PIN فعلی درست نیست.")
             } else {
                 runCatching { PinSecurity.setPin(context,newPin) }
-                    .onSuccess { pinConfigured=true;isLocked=false;pinError=null;message="قفل PIN فعال شد." }
-                    .onFailure { message=it.message?:"تنظیم PIN ناموفق بود." }
+                    .onSuccess {
+                        pinConfigured=true;isLocked=false;pinError=null;pinSetupError=null
+                        message="قفل PIN فعال شد."
+                    }
+                    .onFailure { pinSetupError=it.message?:"تنظیم PIN ناموفق بود." }
                 showPinSetupDialog=false
             }
         }
     )
     if(showPinRemoveDialog) PinVerifyDialog(
-        onDismiss={showPinRemoveDialog=false},
+        error=pinRemoveError,
+        onDismiss={showPinRemoveDialog=false;pinRemoveError=null},
         onVerify={pin->
             if(PinSecurity.verify(context,pin)) {
-                PinSecurity.clear(context);pinConfigured=false;isLocked=false;showPinRemoveDialog=false
+                PinSecurity.clear(context);pinConfigured=false;isLocked=false
+                showPinRemoveDialog=false;pinRemoveError=null
                 message="قفل PIN غیرفعال شد."
-            } else message="PIN واردشده درست نیست."
+            } else pinRemoveError=pinFailureMessage(context,"PIN واردشده درست نیست.")
         }
     )
     if(isLocked && pinConfigured) PinUnlockDialog(error=pinError,onUnlock={pin->
         if(PinSecurity.verify(context,pin)) {isLocked=false;pinError=null}
-        else pinError="PIN اشتباه است."
+        else pinError=pinFailureMessage(context,"PIN اشتباه است.")
     })
 
+}
+private fun pinFailureMessage(context:Context,defaultMessage:String):String {
+    val remaining=PinSecurity.remainingLockMillis(context)
+    return if(remaining>0L) {
+        val seconds=((remaining+999L)/1000L).coerceAtLeast(1L)
+        "$defaultMessage ورود برای $seconds ثانیه محدود شده است."
+    } else defaultMessage
 }
 private fun savingsAccountId(goalId: String): String = "saving:$goalId"
 
