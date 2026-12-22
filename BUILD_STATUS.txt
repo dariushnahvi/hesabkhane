@@ -1,4 +1,4 @@
-HesabKhane 0.7.0 (versionCode 8)
+HesabKhane 0.7.1 (versionCode 9)
 Application ID: ir.hesabkhane.app
 Build type: installable debug APK
 Compile SDK / Target SDK: 36
@@ -15,9 +15,10 @@ Implemented:
 - Per-account balances and opening balances
 - Income/expense create, edit and delete with custom transaction date
 - Transaction search by title/category
-- Transaction filters by income/expense, account and period presets
+- Transaction filters by income/expense, account, quick periods and a custom start/end date range
+- Consistent Jalali date display for transactions, transfers and installment due dates
 - Transfers between accounts with source-balance validation
-- Savings goals with account-to-goal transfers and source-account refunds on goal deletion
+- Savings goals with account-to-goal transfers, partial withdrawals to a selected account and net source-account refunds on goal deletion
 - Monthly, all-time and category expense summaries
 - Installment/debt plans linked to a payment account
 - Every installment payment is recorded as an expense, linked to its plan and deducted from that account balance
@@ -27,6 +28,7 @@ Implemented:
 - Asset list with quantities and estimated values
 - Current market rates for USD, EUR, USDT, 18K gold, Emami coin and AZN
 - CSV export for transactions
+- Internal savings transfers are excluded from the visible account-to-account transfer history
 - AES-256-GCM at-rest encryption for local finance data with an Android Keystore key
 - Backward-compatible one-time migration of existing plaintext local data
 - Password-protected AES-256-GCM backup using PBKDF2

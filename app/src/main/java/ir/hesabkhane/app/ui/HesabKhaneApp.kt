@@ -90,6 +90,7 @@ fun HesabKhaneApp() {
     var showTransferDialog by rememberSaveable { mutableStateOf(false) }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
     var contributionGoalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawalGoalId by rememberSaveable { mutableStateOf<String?>(null) }
     var showInstallmentDialog by rememberSaveable { mutableStateOf(false) }
     var editingInstallmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAssetDialog by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +112,9 @@ fun HesabKhaneApp() {
     val accountsById = accounts.associateBy { it.id }
     val accountBalances = accounts.associate { account ->
         account.id to calculateAccountBalance(account, entries, transfers)
+    }
+    val savingsWithdrawableAmounts = goals.associate { goal ->
+        goal.id to minOf(goal.savedAmount, calculateSavingsAccountBalance(goal.id, transfers))
     }
     // Include opening balances and transfers in the headline total.
     val balance = accountBalances.values.sum()
@@ -286,16 +290,44 @@ fun HesabKhaneApp() {
         message = "مبلغ از حساب انتخاب‌شده به پس‌انداز منتقل شد."
     }
 
-    fun deleteGoalAndReturnFunds(goal: SavingGoal) {
-        val virtualAccountId = savingsAccountId(goal.id)
-        val deposits = transfers.filter { it.toAccountId == virtualAccountId }
-        val refunds = deposits.map { deposit ->
+    fun withdrawFromGoal(goalId: String, amount: Long, destinationAccountId: String) {
+        val index = goals.indexOfFirst { it.id == goalId }
+        if (index < 0) return
+        val goal = goals[index]
+        val destination = accounts.firstOrNull { it.id == destinationAccountId }
+        val available = minOf(goal.savedAmount, calculateSavingsAccountBalance(goalId, transfers))
+        if (destination == null || amount <= 0L || amount > available) {
+            message = "مبلغ برداشت یا حساب مقصد معتبر نیست."
+            return
+        }
+        transfers.add(
+            0,
             AccountTransfer(
                 UUID.randomUUID().toString(),
+                savingsAccountId(goalId),
+                destinationAccountId,
+                amount,
+                "برداشت از هدف پس‌انداز: ${goal.title}",
+                System.currentTimeMillis()
+            )
+        )
+        goals[index] = goal.copy(savedAmount = (goal.savedAmount - amount).coerceAtLeast(0L))
+        LocalFinanceStore.saveTransfers(context, transfers)
+        LocalFinanceStore.saveGoals(context, goals)
+        withdrawalGoalId = null
+        message = "برداشت از پس‌انداز به حساب مقصد منتقل شد."
+    }
+
+    fun deleteGoalAndReturnFunds(goal: SavingGoal) {
+        val virtualAccountId = savingsAccountId(goal.id)
+        val remainingBySource = remainingSavingsBySource(goal.id, transfers)
+        val refunds = remainingBySource.mapNotNull { (sourceAccountId, amount) ->
+            if (amount <= 0L) null else AccountTransfer(
+                UUID.randomUUID().toString(),
                 virtualAccountId,
-                deposit.fromAccountId,
-                deposit.amount,
-                "بازگشت پس‌انداز هدف: ${goal.title}",
+                sourceAccountId,
+                amount,
+                "بازگشت ماندهٔ پس‌انداز هدف: ${goal.title}",
                 System.currentTimeMillis()
             )
         }
@@ -305,8 +337,8 @@ fun HesabKhaneApp() {
         }
         goals.removeAll { it.id == goal.id }
         LocalFinanceStore.saveGoals(context, goals)
-        message = if (refunds.isEmpty()) "هدف پس‌انداز حذف شد."
-            else "هدف حذف شد و مبالغ واریزشده به حساب‌های مبدأ برگشت."
+        message = if (refunds.isEmpty()) "هدف پس‌انداز حذف شد؛ موجودی واقعی برای بازگشت نداشت."
+            else "هدف حذف شد و فقط ماندهٔ برداشت‌نشده به حساب‌های مبدأ برگشت."
     }
 
     fun saveInstallment(
@@ -607,8 +639,10 @@ fun HesabKhaneApp() {
                         Screen.SAVINGS -> SavingsScreen(
                             goals,
                             accounts,
+                            savingsWithdrawableAmounts,
                             onAdd = { showGoalDialog = true },
                             onContribute = { contributionGoalId = it.id },
+                            onWithdraw = { withdrawalGoalId = it.id },
                             onDelete = { deleteGoalAndReturnFunds(it) }
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
@@ -688,6 +722,17 @@ fun HesabKhaneApp() {
             )
         } ?: run { contributionGoalId = null }
     }
+    withdrawalGoalId?.let { id ->
+        goals.firstOrNull { it.id == id }?.let { goal ->
+            WithdrawalDialog(
+                goal = goal,
+                accounts = accounts,
+                maximumAmount = savingsWithdrawableAmounts[goal.id] ?: 0L,
+                onDismiss = { withdrawalGoalId = null },
+                onSave = { amount, destinationId -> withdrawFromGoal(id, amount, destinationId) }
+            )
+        } ?: run { withdrawalGoalId = null }
+    }
     val editingInstallment = editingInstallmentId?.let { id -> installments.firstOrNull { it.id == id } }
     if (showInstallmentDialog) {
         InstallmentDialog(
@@ -725,6 +770,45 @@ fun HesabKhaneApp() {
 }
 
 private fun savingsAccountId(goalId: String): String = "saving:$goalId"
+
+private data class SavingsDepositLot(
+    val sourceAccountId: String,
+    var remainingAmount: Long
+)
+
+private fun calculateSavingsAccountBalance(goalId: String, transfers: List<AccountTransfer>): Long {
+    val virtualId = savingsAccountId(goalId)
+    val incoming = transfers.filter { it.toAccountId == virtualId }.sumOf { it.amount }
+    val outgoing = transfers.filter { it.fromAccountId == virtualId }.sumOf { it.amount }
+    return (incoming - outgoing).coerceAtLeast(0L)
+}
+
+private fun remainingSavingsBySource(goalId: String, transfers: List<AccountTransfer>): Map<String, Long> {
+    val virtualId = savingsAccountId(goalId)
+    val lots = mutableListOf<SavingsDepositLot>()
+    val relevant = transfers.filter {
+        it.toAccountId == virtualId || it.fromAccountId == virtualId
+    }.sortedWith(
+        compareBy<AccountTransfer> { it.createdAt }
+            .thenBy { if (it.toAccountId == virtualId) 0 else 1 }
+    )
+    relevant.forEach { transfer ->
+        if (transfer.toAccountId == virtualId && transfer.fromAccountId != virtualId) {
+            lots.add(SavingsDepositLot(transfer.fromAccountId, transfer.amount.coerceAtLeast(0L)))
+        } else if (transfer.fromAccountId == virtualId && transfer.toAccountId != virtualId) {
+            var amountToConsume = transfer.amount.coerceAtLeast(0L)
+            while (amountToConsume > 0L) {
+                val lot = lots.firstOrNull { it.remainingAmount > 0L } ?: break
+                val consumed = minOf(amountToConsume, lot.remainingAmount)
+                lot.remainingAmount -= consumed
+                amountToConsume -= consumed
+            }
+        }
+    }
+    return lots.filter { it.remainingAmount > 0L }
+        .groupBy { it.sourceAccountId }
+        .mapValues { (_, sourceLots) -> sourceLots.sumOf { it.remainingAmount } }
+}
 
 private fun calculateAccountBalance(
     account: FinanceAccount,

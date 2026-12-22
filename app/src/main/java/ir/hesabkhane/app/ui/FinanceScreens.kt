@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +48,10 @@ import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
-import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 private val AppGreen = Color(0xFF176B55)
 private val SoftGreen = Color(0xFFE7F2ED)
@@ -133,6 +136,10 @@ fun TransactionsScreen(
     var kindFilter by rememberSaveable { mutableStateOf("all") }
     var accountFilter by rememberSaveable { mutableStateOf("__all_accounts__") }
     var periodFilter by rememberSaveable { mutableStateOf("all") }
+    var startDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var endDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showStartPicker by rememberSaveable { mutableStateOf(false) }
+    var showEndPicker by rememberSaveable { mutableStateOf(false) }
     val accountOptions = remember(accounts) {
         listOf(FinanceAccount("__all_accounts__", "همه حساب‌ها", "cash")) + accounts
     }
@@ -144,6 +151,13 @@ fun TransactionsScreen(
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
     val threeMonthsAgo = Calendar.getInstance().apply { add(Calendar.MONTH, -3) }.timeInMillis
+    val endExclusive = endDate?.let { date ->
+        Calendar.getInstance().apply {
+            timeInMillis = date
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+    }
+    val invalidCustomRange = startDate != null && endDate != null && startDate!! > endDate!!
     val filteredEntries = entries.filter { entry ->
         val matchesQuery = query.isBlank() ||
             entry.title.contains(query.trim(), ignoreCase = true) ||
@@ -155,6 +169,9 @@ fun TransactionsScreen(
         val matchesPeriod = when (periodFilter) {
             "month" -> entry.createdAt >= monthStart
             "three_months" -> entry.createdAt >= threeMonthsAgo
+            "custom" -> !invalidCustomRange &&
+                (startDate == null || entry.createdAt >= startDate!!) &&
+                (endExclusive == null || entry.createdAt < endExclusive)
             else -> true
         }
         matchesQuery && matchesKind && matchesAccount && matchesPeriod
@@ -183,6 +200,25 @@ fun TransactionsScreen(
             FilterChip(selected = periodFilter == "all", onClick = { periodFilter = "all" }, label = { Text("همه زمان") })
             FilterChip(selected = periodFilter == "month", onClick = { periodFilter = "month" }, label = { Text("این ماه") })
             FilterChip(selected = periodFilter == "three_months", onClick = { periodFilter = "three_months" }, label = { Text("سه ماه اخیر") })
+            FilterChip(selected = periodFilter == "custom", onClick = { periodFilter = "custom" }, label = { Text("دلخواه") })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showStartPicker = true }, modifier = Modifier.weight(1f)) {
+                Text(startDate?.let { "از ${formatDate(it)}" } ?: "از تاریخ")
+            }
+            OutlinedButton(onClick = { showEndPicker = true }, modifier = Modifier.weight(1f)) {
+                Text(endDate?.let { "تا ${formatDate(it)}" } ?: "تا تاریخ")
+            }
+            if (startDate != null || endDate != null) {
+                TextButton(onClick = {
+                    startDate = null
+                    endDate = null
+                    periodFilter = "all"
+                }) { Text("پاک‌کردن") }
+            }
+        }
+        if (invalidCustomRange && periodFilter == "custom") {
+            Text("تاریخ شروع باید قبل از تاریخ پایان باشد.", color = AppRed, fontSize = 11.sp)
         }
         Text("${filteredEntries.size} تراکنش", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
         when {
@@ -200,8 +236,51 @@ fun TransactionsScreen(
             }
         }
     }
+    if (showStartPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = startDate?.let(::localDateToUtcMillis)
+                ?: endDate?.let(::localDateToUtcMillis)
+                ?: localDateToUtcMillis(System.currentTimeMillis())
+        )
+        DatePickerDialog(
+            onDismissRequest = { showStartPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let {
+                        startDate = utcDateToLocalDayStart(it)
+                        periodFilter = "custom"
+                    }
+                    showStartPicker = false
+                }) { Text("انتخاب شروع") }
+            },
+            dismissButton = { TextButton(onClick = { showStartPicker = false }) { Text("انصراف") } }
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
+    if (showEndPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = endDate?.let(::localDateToUtcMillis)
+                ?: startDate?.let(::localDateToUtcMillis)
+                ?: localDateToUtcMillis(System.currentTimeMillis())
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let {
+                        endDate = utcDateToLocalDayStart(it)
+                        periodFilter = "custom"
+                    }
+                    showEndPicker = false
+                }) { Text("انتخاب پایان") }
+            },
+            dismissButton = { TextButton(onClick = { showEndPicker = false }) { Text("انصراف") } }
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
 }
-
 @Composable
 fun AccountsScreen(
     accounts: List<FinanceAccount>,
@@ -212,6 +291,9 @@ fun AccountsScreen(
     onEdit: (FinanceAccount) -> Unit,
     onTransfer: () -> Unit
 ) {
+    val accountTransfers = transfers.filter {
+        accountsById.containsKey(it.fromAccountId) && accountsById.containsKey(it.toAccountId)
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 18.dp),
@@ -242,10 +324,10 @@ fun AccountsScreen(
             }
         }
         item { SectionTitle("انتقال‌های اخیر") }
-        if (transfers.isEmpty()) {
+        if (accountTransfers.isEmpty()) {
             item { EmptyCard("هنوز انتقالی ثبت نشده است", "انتقال بین حساب‌ها را ثبت کن تا موجودی هر حساب جداگانه محاسبه شود.") }
         } else {
-            items(transfers.sortedByDescending { it.createdAt }.take(10), key = { it.id }) { transfer ->
+            items(accountTransfers.sortedByDescending { it.createdAt }.take(10), key = { it.id }) { transfer ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${accountsById[transfer.fromAccountId]?.name ?: "حساب حذف‌شده"} ← ${accountsById[transfer.toAccountId]?.name ?: "حساب حذف‌شده"}",
@@ -264,8 +346,10 @@ fun AccountsScreen(
 fun SavingsScreen(
     goals: List<SavingGoal>,
     accounts: List<FinanceAccount>,
+    withdrawableAmounts: Map<String, Long>,
     onAdd: () -> Unit,
     onContribute: (SavingGoal) -> Unit,
+    onWithdraw: (SavingGoal) -> Unit,
     onDelete: (SavingGoal) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -277,14 +361,17 @@ fun SavingsScreen(
         if (goals.isEmpty()) EmptyCard("هنوز هدفی نساخته‌ای", "مثلاً برای سفر، خرید وسیله یا صندوق اضطراری هدف بساز.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
             items(goals, key = { it.id }) { goal ->
+                val withdrawable = withdrawableAmounts[goal.id] ?: 0L
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(goal.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text("آخرین حساب واریز: ${accounts.firstOrNull { it.id == goal.accountId }?.name ?: "نامشخص"}", color = Muted, fontSize = 11.sp)
                         GoalProgress(goal)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن پس‌انداز") }
-                            TextButton(onClick = { onDelete(goal) }) { Text("حذف و بازگشت وجه", color = AppRed) }
+                        Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(withdrawable)} تومان", color = Muted, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن") }
+                            OutlinedButton(onClick = { onWithdraw(goal) }, enabled = withdrawable > 0L) { Text("برداشت") }
+                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
                         }
                     }
                 }
@@ -292,7 +379,6 @@ fun SavingsScreen(
         }
     }
 }
-
 @Composable
 fun ReportsScreen(entries: List<FinanceEntry>, assets: List<AssetItem>) {
     val now = Calendar.getInstance()
@@ -621,6 +707,24 @@ private fun accountTypeLabel(type: String): String = when (type) {
     else -> "نقدی"
 }
 
+private fun localDateToUtcMillis(timestamp: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = timestamp }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+    }.timeInMillis
+}
+
+private fun utcDateToLocalDayStart(timestamp: Long): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = timestamp }
+    return Calendar.getInstance().apply {
+        clear()
+        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+    }.timeInMillis
+}
+
 private fun formatDate(millis: Long): String = runCatching {
-    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("fa", "IR")).format(Date(millis))
+    val formatter = android.icu.text.SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("fa-IR"))
+    formatter.calendar = android.icu.util.PersianCalendar()
+    formatter.format(Date(millis))
 }.getOrDefault("")

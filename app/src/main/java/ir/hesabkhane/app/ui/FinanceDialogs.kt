@@ -37,7 +37,6 @@ import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
-import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -182,7 +181,9 @@ private fun utcDateToLocalMillis(timestamp: Long): Long {
 }
 
 private fun formatEntryDate(timestamp: Long): String = runCatching {
-    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("fa", "IR")).format(Date(timestamp))
+    val formatter = android.icu.text.SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("fa-IR"))
+    formatter.calendar = android.icu.util.PersianCalendar()
+    formatter.format(Date(timestamp))
 }.getOrDefault("")
 
 @Composable
@@ -328,6 +329,46 @@ fun ContributionDialog(
                 },
                 enabled = parsed != null && parsed > 0L && parsed <= remaining && accountId.isNotBlank()
             ) { Text("ثبت انتقال به پس‌انداز") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
+fun WithdrawalDialog(
+    goal: SavingGoal,
+    accounts: List<FinanceAccount>,
+    maximumAmount: Long,
+    onDismiss: () -> Unit,
+    onSave: (Long, String) -> Unit
+) {
+    var amount by rememberSaveable(goal.id) { mutableStateOf("") }
+    var destinationAccountId by rememberSaveable(goal.id) {
+        mutableStateOf(accounts.firstOrNull { it.id == goal.accountId }?.id ?: accounts.firstOrNull()?.id.orEmpty())
+    }
+    val parsed = MoneyFormat.parseToman(amount)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("برداشت از ${goal.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(maximumAmount)} تومان")
+                AccountSelector(accounts, destinationAccountId, "واریز به حساب", { destinationAccountId = it })
+                OutlinedTextField(
+                    amount, { amount = it }, label = { Text("مبلغ برداشت به تومان") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (parsed != null && parsed > 0L && parsed <= maximumAmount && destinationAccountId.isNotBlank()) {
+                        onSave(parsed, destinationAccountId)
+                    }
+                },
+                enabled = parsed != null && parsed > 0L && parsed <= maximumAmount && destinationAccountId.isNotBlank()
+            ) { Text("ثبت برداشت") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
