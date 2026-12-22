@@ -302,11 +302,20 @@ fun HesabKhaneApp() {
         message = "انتقال وجه ثبت شد."
     }
 
-    fun addGoal(title: String, targetAmount: Long) {
-        goals.add(0, SavingGoal(UUID.randomUUID().toString(), title, targetAmount, 0L, accounts.firstOrNull()?.id ?: "cash-default"))
-        LocalFinanceStore.saveGoals(context, goals)
-        showGoalDialog = false
-        message = "هدف پس‌انداز ساخته شد."
+    fun saveGoal(initial:SavingGoal?,title:String,targetAmount:Long) {
+        if(initial!=null) {
+            val index=goals.indexOfFirst{it.id==initial.id}
+            if(index<0) { message="هدف پس‌انداز پیدا نشد."; return }
+            if(targetAmount<goals[index].savedAmount) { message="مبلغ هدف نمی‌تواند از پس‌انداز فعلی کمتر باشد."; return }
+            goals[index]=goals[index].copy(title=title,targetAmount=targetAmount)
+            message="هدف پس‌انداز ویرایش شد."
+        } else {
+            goals.add(0,SavingGoal(UUID.randomUUID().toString(),title,targetAmount,0L,accounts.firstOrNull()?.id?:"cash-default"))
+            message="هدف پس‌انداز ساخته شد."
+        }
+        LocalFinanceStore.saveGoals(context,goals)
+        editingGoalId=null
+        showGoalDialog=false
     }
 
     fun contributeToGoal(goalId: String, amount: Long, sourceAccountId: String) {
@@ -501,11 +510,19 @@ fun HesabKhaneApp() {
         message = if (updated.paidPeriods >= updated.totalPeriods) "قسط آخر ثبت شد؛ بدهی تسویه شد." else "پرداخت قسط ثبت شد."
     }
 
-    fun addAsset(title: String, kind: String, quantity: String, value: Long, note: String) {
-        assets.add(0, AssetItem(UUID.randomUUID().toString(), title, kind, quantity, value, note))
-        LocalFinanceStore.saveAssets(context, assets)
-        showAssetDialog = false
-        message = "دارایی ثبت شد."
+    fun saveAsset(initial:AssetItem?,title:String,kind:String,quantity:String,value:Long,note:String) {
+        if(initial!=null) {
+            val index=assets.indexOfFirst{it.id==initial.id}
+            if(index<0) { message="دارایی پیدا نشد."; return }
+            assets[index]=assets[index].copy(title=title,kind=kind,quantity=quantity,estimatedValue=value,note=note)
+            message="دارایی ویرایش شد."
+        } else {
+            assets.add(0,AssetItem(UUID.randomUUID().toString(),title,kind,quantity,value,note))
+            message="دارایی ثبت شد."
+        }
+        LocalFinanceStore.saveAssets(context,assets)
+        editingAssetId=null
+        showAssetDialog=false
     }
 
     fun saveBudget(category:String,limit:Long) {
@@ -520,6 +537,112 @@ fun HesabKhaneApp() {
         editingBudgetId=null
         showBudgetDialog=false
         message="بودجهٔ ماهانه ذخیره شد."
+    }
+
+    fun saveRecurring(initial:RecurringTransaction?,title:String,amount:Long,isIncome:Boolean,
+        category:String,accountId:String,intervalDays:Int,nextDueAt:Long) {
+        if(accounts.none{it.id==accountId}) { message="حساب انتخاب‌شده وجود ندارد."; return }
+        val value=if(initial==null) RecurringTransaction(UUID.randomUUID().toString(),title,amount,isIncome,
+            category,accountId,intervalDays,nextDueAt,true)
+        else initial.copy(title=title,amount=amount,isIncome=isIncome,category=category,
+            accountId=accountId,intervalDays=intervalDays,nextDueAt=nextDueAt)
+        val index=recurringRules.indexOfFirst{it.id==value.id}
+        if(index>=0) recurringRules[index]=value else recurringRules.add(0,value)
+        LocalFinanceStore.saveRecurringTransactions(context,recurringRules)
+        editingRecurringId=null
+        showRecurringDialog=false
+        message=if(initial==null)"تراکنش تکرارشونده ذخیره شد؛ ثبت هر نوبت با تأیید تو انجام می‌شود." else "قاعدهٔ تکرارشونده ویرایش شد."
+    }
+
+    fun registerRecurring(rule:RecurringTransaction) {
+        val account=accounts.firstOrNull{it.id==rule.accountId}
+        if(account==null) { message="حساب این قاعده پیدا نشد."; return }
+        if(!rule.isIncome) {
+            val available=calculateAccountBalance(account,entries,transfers)
+            if(rule.amount>available) { message="موجودی حساب برای ثبت این هزینه کافی نیست."; return }
+        }
+        entries.add(0,FinanceEntry(
+            id=UUID.randomUUID().toString(),title=rule.title,amount=rule.amount,isIncome=rule.isIncome,
+            category=rule.category,createdAt=rule.nextDueAt,accountId=rule.accountId
+        ))
+        LocalFinanceStore.saveEntries(context,entries)
+        val next=Calendar.getInstance().apply { timeInMillis=rule.nextDueAt; add(Calendar.DAY_OF_MONTH,rule.intervalDays) }.timeInMillis
+        val index=recurringRules.indexOfFirst{it.id==rule.id}
+        if(index>=0) recurringRules[index]=rule.copy(nextDueAt=next)
+        LocalFinanceStore.saveRecurringTransactions(context,recurringRules)
+        message="این نوبت با تاریخ سررسید در دفتر ثبت شد."
+    }
+
+    fun saveBill(initial:BillReminder?,title:String,amount:Long,dueAt:Long,accountId:String,category:String,monthly:Boolean) {
+        if(accounts.none{it.id==accountId}) { message="حساب انتخاب‌شده وجود ندارد."; return }
+        val value=if(initial==null) BillReminder(UUID.randomUUID().toString(),title,amount,dueAt,accountId,category,monthly)
+            else initial.copy(title=title,amount=amount,dueAt=dueAt,accountId=accountId,category=category,
+                repeatMonthly=monthly,paid=false,snoozedUntil=0L)
+        val index=bills.indexOfFirst{it.id==value.id}
+        if(index>=0) bills[index]=value else bills.add(0,value)
+        LocalFinanceStore.saveBillReminders(context,bills)
+        BillReminderScheduler.cancel(context,value.id)
+        if(remindersEnabled) BillReminderScheduler.schedule(context,value)
+        editingBillId=null
+        showBillDialog=false
+        message=if(initial==null)"یادآور قبض ذخیره شد." else "یادآور قبض ویرایش شد."
+    }
+
+    fun payBill(bill:BillReminder) {
+        val account=accounts.firstOrNull{it.id==bill.accountId}
+        if(account==null) { message="حساب پرداخت این قبض پیدا نشد."; return }
+        val available=calculateAccountBalance(account,entries,transfers)
+        if(bill.amount>available) { message="موجودی حساب برای پرداخت این قبض کافی نیست."; return }
+        if(bill.amount>0L) {
+            entries.add(0,FinanceEntry(UUID.randomUUID().toString(),bill.title,bill.amount,false,
+                bill.category,System.currentTimeMillis(),bill.accountId))
+            LocalFinanceStore.saveEntries(context,entries)
+        }
+        val nextBill=if(bill.repeatMonthly) {
+            var next=Calendar.getInstance().apply { timeInMillis=bill.dueAt; add(Calendar.MONTH,1) }.timeInMillis
+            while(next<=System.currentTimeMillis()) {
+                next=Calendar.getInstance().apply { timeInMillis=next; add(Calendar.MONTH,1) }.timeInMillis
+            }
+            bill.copy(dueAt=next,paid=false,snoozedUntil=0L)
+        } else bill.copy(paid=true,snoozedUntil=0L)
+        val index=bills.indexOfFirst{it.id==bill.id}
+        if(index>=0) bills[index]=nextBill
+        LocalFinanceStore.saveBillReminders(context,bills)
+        BillReminderScheduler.cancel(context,bill.id)
+        if(remindersEnabled&&!nextBill.paid) BillReminderScheduler.schedule(context,nextBill)
+        message=if(bill.amount==0L)"قبض بدون مبلغ به‌عنوان پرداخت‌شده ثبت شد." else "پرداخت قبض در دفتر هزینه‌ها ثبت شد."
+    }
+
+    fun snoozeBill(bill:BillReminder) {
+        val updated=bill.copy(snoozedUntil=System.currentTimeMillis()+86_400_000L)
+        val index=bills.indexOfFirst{it.id==bill.id}
+        if(index>=0) bills[index]=updated
+        LocalFinanceStore.saveBillReminders(context,bills)
+        BillReminderScheduler.cancel(context,bill.id)
+        if(remindersEnabled) BillReminderScheduler.schedule(context,updated)
+        message="یادآور برای ۲۴ ساعت دیگر به تعویق افتاد."
+    }
+
+    fun updateSettings(next:UserSettings) {
+        userSettings=next
+        LocalFinanceStore.saveUserSettings(context,next)
+        MoneyFormat.configure(next.currencyUnit,next.hideAmounts)
+        DateDisplay.usePersianCalendar=next.usePersianCalendar
+        message="تنظیمات ذخیره شد."
+    }
+
+    fun addCustomCategory(value:String) {
+        val normalized=value.trim()
+        if(normalized.isBlank()||customCategories.any{it.equals(normalized,true)}) return
+        customCategories.add(normalized)
+        LocalFinanceStore.saveCustomCategories(context,customCategories)
+        message="دسته‌بندی اضافه شد."
+    }
+
+    fun removeCustomCategory(value:String) {
+        customCategories.removeAll{it==value}
+        LocalFinanceStore.saveCustomCategories(context,customCategories)
+        message="دسته‌بندی حذف شد؛ تراکنش‌های قبلی بدون تغییر باقی می‌مانند."
     }
 
     suspend fun refreshRates() {
