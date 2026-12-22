@@ -438,11 +438,16 @@ object LocalFinanceStore {
         writeValue(context,"bankBalanceHistory",array.toString())
     }
 
-    fun loadBankSmsSettings(context: Context): BankSmsSettings = runCatching {
-        val item=JSONObject(readValue(context,"bankSmsSettings"))
-        BankSmsSettings(item.optBoolean("inboxScanEnabled"),item.optBoolean("liveReceiveEnabled"),
+    fun loadBankSmsSettings(context: Context): BankSmsSettings {
+        val item=runCatching { JSONObject(readValue(context,"bankSmsSettings")) }.getOrNull()
+        if(item==null) {
+            val defaults=BankSmsSettings()
+            saveBankSmsSettings(context,defaults)
+            return defaults
+        }
+        return BankSmsSettings(item.optBoolean("inboxScanEnabled"),item.optBoolean("liveReceiveEnabled"),
             item.optLong("lastInboxScanAt"),item.optInt("lastInboxCount"))
-    }.getOrDefault(BankSmsSettings())
+    }
 
     fun saveBankSmsSettings(context: Context, settings: BankSmsSettings) {
         writeValue(context,"bankSmsSettings",JSONObject().apply {
