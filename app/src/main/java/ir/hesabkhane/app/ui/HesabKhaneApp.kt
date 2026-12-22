@@ -709,7 +709,8 @@ fun HesabKhaneApp() {
             .edit().putBoolean("remindersEnabled", granted).apply()
         if (granted) {
             installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
-            message = "یادآور سررسید اقساط فعال شد."
+            bills.filter { !it.paid }.forEach { BillReminderScheduler.schedule(context, it) }
+            message = "یادآور اقساط و قبض‌ها فعال شد."
         } else {
             message = "اجازهٔ اعلان داده نشد؛ یادآورهای گوشی فعال نشدند."
         }
@@ -723,13 +724,25 @@ fun HesabKhaneApp() {
             context.getSharedPreferences("hesabkhane_local", android.content.Context.MODE_PRIVATE)
                 .edit().putBoolean("remindersEnabled", true).apply()
             installments.filter { it.paidPeriods < it.totalPeriods }.forEach { InstallmentReminder.schedule(context, it) }
-            message = "یادآور سررسید اقساط فعال شد."
+            bills.filter { !it.paid }.forEach { BillReminderScheduler.schedule(context, it) }
+            message = "یادآور اقساط و قبض‌ها فعال شد."
         }
+    }
+
+    DisposableEffect(context,pinConfigured) {
+        val lifecycle=ProcessLifecycleOwner.get().lifecycle
+        val observer=LifecycleEventObserver { _, event ->
+            if(event==Lifecycle.Event.ON_STOP && PinSecurity.isConfigured(context)) isLocked=true
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(currentScreen) {
         if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
     }
+
+    BackHandler(enabled=isLocked) { }
 
     BackHandler(enabled = currentScreen != Screen.HOME.name) {
         currentScreen = Screen.HOME.name
@@ -756,7 +769,7 @@ fun HesabKhaneApp() {
                     NavigationBar(containerColor = Color.White) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -812,13 +825,49 @@ fun HesabKhaneApp() {
                             goals,
                             accounts,
                             savingsWithdrawableAmounts,
-                            onAdd = { showGoalDialog = true },
+                            onAdd = { editingGoalId=null; showGoalDialog = true },
+                            onEdit = { editingGoalId=it.id; showGoalDialog=true },
                             onContribute = { contributionGoalId = it.id },
                             onWithdraw = { withdrawalGoalId = it.id },
                             onDelete = { deleteGoalAndReturnFunds(it) }
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
                         Screen.CASHFLOW -> CashflowScreen(entries)
+                        Screen.RECURRING -> RecurringScreen(
+                            recurringRules,
+                            onAdd={editingRecurringId=null;showRecurringDialog=true},
+                            onEdit={editingRecurringId=it.id;showRecurringDialog=true},
+                            onToggle={rule->
+                                val index=recurringRules.indexOfFirst{item->item.id==rule.id}
+                                if(index>=0) recurringRules[index]=rule.copy(active=!rule.active)
+                                LocalFinanceStore.saveRecurringTransactions(context,recurringRules)
+                            },
+                            onRegister={registerRecurring(it)},
+                            onDelete={recurringRules.remove(it);LocalFinanceStore.saveRecurringTransactions(context,recurringRules);message="قاعدهٔ تکرارشونده حذف شد."}
+                        )
+                        Screen.BILLS -> BillsScreen(
+                            bills,accounts,
+                            onAdd={editingBillId=null;showBillDialog=true},
+                            onEdit={editingBillId=it.id;showBillDialog=true},
+                            onPay={payBill(it)},
+                            onSnooze={snoozeBill(it)},
+                            onDelete={bill->BillReminderScheduler.cancel(context,bill.id);bills.remove(bill);LocalFinanceStore.saveBillReminders(context,bills);message="یادآور حذف شد."}
+                        )
+                        Screen.CATEGORIES -> CategoriesScreen(
+                            customCategories,
+                            onAdd={addCustomCategory(it)},
+                            onDelete={removeCustomCategory(it)}
+                        )
+                        Screen.SETTINGS -> SettingsScreen(
+                            settings=userSettings,remindersEnabled=remindersEnabled,pinEnabled=pinConfigured,
+                            onCurrency={updateSettings(userSettings.copy(currencyUnit=it))},
+                            onCalendar={updateSettings(userSettings.copy(usePersianCalendar=it))},
+                            onHideAmounts={updateSettings(userSettings.copy(hideAmounts=it))},
+                            onReminders={requestReminders()},
+                            onSetPin={showPinSetupDialog=true},
+                            onRemovePin={showPinRemoveDialog=true},
+                            onLockNow={isLocked=pinConfigured}
+                        )
                         Screen.BUDGETS -> BudgetsScreen(budgets,entries,
                             onAdd={editingBudgetId=null;showBudgetDialog=true},
                             onEdit={editingBudgetId=it.id;showBudgetDialog=true},
@@ -844,7 +893,8 @@ fun HesabKhaneApp() {
                         )
                         Screen.ASSETS -> AssetsScreen(
                             assets,
-                            onAdd = { showAssetDialog = true },
+                            onAdd = { editingAssetId=null;showAssetDialog = true },
+                            onEdit = { editingAssetId=it.id;showAssetDialog=true },
                             onDelete = {
                                 assets.remove(it)
                                 LocalFinanceStore.saveAssets(context, assets)
@@ -884,8 +934,10 @@ fun HesabKhaneApp() {
             onSave = { from, to, amount, note -> addTransfer(from, to, amount, note) }
         )
     }
-    if (showGoalDialog) {
-        GoalDialog(onDismiss = { showGoalDialog = false }, onSave = { title, target -> addGoal(title, target) })
+    val editingGoal=editingGoalId?.let{id->goals.firstOrNull{it.id==id}}
+    if(showGoalDialog) {
+        GoalDialog(initial=editingGoal,onDismiss={showGoalDialog=false;editingGoalId=null},
+            onSave={title,target->saveGoal(editingGoal,title,target)})
     }
     contributionGoalId?.let { id ->
         goals.firstOrNull { it.id == id }?.let { goal ->
@@ -921,13 +973,25 @@ fun HesabKhaneApp() {
             }
         )
     }
-    if (showAssetDialog) {
-        AssetDialog(
-            onDismiss = { showAssetDialog = false },
-            onSave = { title, kind, quantity, value, note -> addAsset(title, kind, quantity, value, note) }
-        )
+    val editingAsset=editingAssetId?.let{id->assets.firstOrNull{it.id==id}}
+    if(showAssetDialog) {
+        AssetDialog(initial=editingAsset,
+            onDismiss={showAssetDialog=false;editingAssetId=null},
+            onSave={title,kind,quantity,value,note->saveAsset(editingAsset,title,kind,quantity,value,note)})
     }
 
+    val editingRecurring=editingRecurringId?.let{id->recurringRules.firstOrNull{it.id==id}}
+    if(showRecurringDialog) RecurringDialog(
+        initial=editingRecurring,accounts=accounts,categories=(customCategories+entries.map{it.category}).distinct(),
+        onDismiss={showRecurringDialog=false;editingRecurringId=null},
+        onSave={title,amount,income,category,account,interval,due->saveRecurring(editingRecurring,title,amount,income,category,account,interval,due)}
+    )
+    val editingBill=editingBillId?.let{id->bills.firstOrNull{it.id==id}}
+    if(showBillDialog) BillDialog(
+        initial=editingBill,accounts=accounts,categories=(customCategories+entries.map{it.category}).distinct(),
+        onDismiss={showBillDialog=false;editingBillId=null},
+        onSave={title,amount,due,account,category,monthly->saveBill(editingBill,title,amount,due,account,category,monthly)}
+    )
     val editingBudget = editingBudgetId?.let{id->budgets.firstOrNull{it.id==id}}
     if(showBudgetDialog) CategoryBudgetDialog(
         initial=editingBudget,categories=entries.map{it.category}+budgets.map{it.category},
@@ -960,16 +1024,47 @@ fun HesabKhaneApp() {
             runCatching{
                 val clear=pendingBackupJson?:error("پشتیبان آمادهٔ بازیابی نیست.")
                 installments.forEach{InstallmentReminder.cancel(context,it.id)}
+                bills.forEach{BillReminderScheduler.cancel(context,it.id)}
                 LocalFinanceStore.importBackup(context,clear)
                 reloadAllData()
-                if(remindersEnabled) installments.filter{it.paidPeriods<it.totalPeriods}.forEach{InstallmentReminder.schedule(context,it)}
+                if(remindersEnabled) {
+                    installments.filter{it.paidPeriods<it.totalPeriods}.forEach{InstallmentReminder.schedule(context,it)}
+                    bills.filter{!it.paid}.forEach{BillReminderScheduler.schedule(context,it)}
+                }
             }.onSuccess{message="اطلاعات پشتیبان با موفقیت جایگزین شد."}
                 .onFailure{message=it.message?:"بازیابی پشتیبان ناموفق بود."}
             showRestoreConfirmation=false
             pendingBackupJson=null
             pendingBackupPreview=null
         }
+    )    if(showPinSetupDialog) PinSetupDialog(
+        pinEnabled=pinConfigured,
+        onDismiss={showPinSetupDialog=false},
+        onSave={newPin,currentPin->
+            if(pinConfigured && (currentPin==null || !PinSecurity.verify(context,currentPin))) {
+                message="PIN فعلی درست نیست."
+            } else {
+                runCatching { PinSecurity.setPin(context,newPin) }
+                    .onSuccess { pinConfigured=true;isLocked=false;pinError=null;message="قفل PIN فعال شد." }
+                    .onFailure { message=it.message?:"تنظیم PIN ناموفق بود." }
+                showPinSetupDialog=false
+            }
+        }
     )
+    if(showPinRemoveDialog) PinVerifyDialog(
+        onDismiss={showPinRemoveDialog=false},
+        onVerify={pin->
+            if(PinSecurity.verify(context,pin)) {
+                PinSecurity.clear(context);pinConfigured=false;isLocked=false;showPinRemoveDialog=false
+                message="قفل PIN غیرفعال شد."
+            } else message="PIN واردشده درست نیست."
+        }
+    )
+    if(isLocked && pinConfigured) PinUnlockDialog(error=pinError,onUnlock={pin->
+        if(PinSecurity.verify(context,pin)) {isLocked=false;pinError=null}
+        else pinError="PIN اشتباه است."
+    })
+
 }
 private fun savingsAccountId(goalId: String): String = "saving:$goalId"
 
