@@ -68,7 +68,8 @@ private enum class Screen(val title: String, val mark: String) {
     INSTALLMENTS("اقساط", "▣"),
     ASSETS("دارایی‌ها", "◇"),
     MARKET("نرخ بازار", "↗"),
-    BUDGETS("بودجه‌بندی", "▤")
+    BUDGETS("بودجه‌بندی", "▤"),
+    CASHFLOW("جریان نقدی", "⌁")
 }
 
 @Composable
@@ -590,7 +591,7 @@ fun HesabKhaneApp() {
                     NavigationBar(containerColor = Color.White) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -652,6 +653,7 @@ fun HesabKhaneApp() {
                             onDelete = { deleteGoalAndReturnFunds(it) }
                         )
                         Screen.REPORTS -> ReportsScreen(entries, assets)
+                        Screen.CASHFLOW -> CashflowScreen(entries)
                         Screen.BUDGETS -> BudgetsScreen(budgets,entries,
                             onAdd={editingBudgetId=null;showBudgetDialog=true},
                             onEdit={editingBudgetId=it.id;showBudgetDialog=true},
