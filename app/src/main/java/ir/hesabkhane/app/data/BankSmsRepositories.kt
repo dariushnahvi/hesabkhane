@@ -173,7 +173,7 @@ class BankSmsBroadcastReceiver : BroadcastReceiver() {
         if (messages.isEmpty()) return
         val sender = messages.firstOrNull()?.originatingAddress.orEmpty()
         val body = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
-        val timestamp = messages.minOfOrNull(SmsMessage::getTimestampMillis) ?: System.currentTimeMillis()
+        val timestamp = messages.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
         if (body.isNotBlank()) {
             runCatching { BankSmsProcessor.importMessage(context, sender, body, timestamp) }
                 .onFailure { Log.w("HesabKhaneSms", "Unable to store incoming bank message") }
