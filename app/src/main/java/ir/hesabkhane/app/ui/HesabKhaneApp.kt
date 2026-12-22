@@ -1150,6 +1150,7 @@ fun HesabKhaneApp(
                             banks=bankProfiles,
                             bankLinks=bankAccountLinks,
                             cards=bankCards,
+                            balanceHistory=bankBalanceHistory,
                             financeAccounts=accounts,
                             ledgerBalances=accountBalances,
                             readPermission=SmsInboxRepository.hasReadPermission(context),
