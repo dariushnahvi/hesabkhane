@@ -90,3 +90,32 @@ fun BackupRestorePreviewDialog(preview:BackupPreview,onDismiss:()->Unit,onConfir
         confirmButton={TextButton(onClick=onConfirm){Text("تأیید و جایگزینی اطلاعات")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
+
+@Composable
+fun CashflowScreen(entries:List<FinanceEntry>) {
+    val months=(5 downTo 0).map { offset ->
+        val cal=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1);add(Calendar.MONTH,-offset) }
+        val records=entries.filter { row ->
+            val d=Calendar.getInstance().apply { timeInMillis=row.createdAt }
+            d.get(Calendar.YEAR)==cal.get(Calendar.YEAR) && d.get(Calendar.MONTH)==cal.get(Calendar.MONTH)
+        }
+        Triple(java.text.SimpleDateFormat("MMM",java.util.Locale("fa")).format(cal.time),
+            records.filter{it.isIncome}.sumOf{it.amount},records.filterNot{it.isIncome}.sumOf{it.amount})
+    }
+    val maximum=months.maxOfOrNull{maxOf(it.second,it.third)}?.coerceAtLeast(1L) ?: 1L
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item { Text("جریان نقدی شش‌ماهه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp)) }
+        items(months,key={it.first}) { month ->
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Text(month.first,fontWeight=FontWeight.Bold)
+                    Text("درآمد: ${MoneyFormat.formatToman(month.second)} تومان",color=Color(0xFF176B55),fontSize=12.sp)
+                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFF176B55))
+                    Text("هزینه: ${MoneyFormat.formatToman(month.third)} تومان",color=Color(0xFFC34A4A),fontSize=12.sp)
+                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFFC34A4A))
+                    Text("خالص: ${MoneyFormat.formatToman(month.second-month.third)} تومان",fontWeight=FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
