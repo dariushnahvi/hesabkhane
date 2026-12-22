@@ -18,7 +18,7 @@ object BankSmsClassifier {
         if (failed.any(text::contains)) return BankSmsKind.FAILED
         if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
         if (refund.any(text::contains)) return BankSmsKind.REFUND
-        if (listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains)) return BankSmsKind.BALANCE
+        if (listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains) &&\n            listOf("خرید", "برداشت", "واریز", "انتقال", "کارمزد", "خودپرداز", "پرداخت").none(text::contains)) return BankSmsKind.BALANCE
         if (text.contains("کارمزد")) return BankSmsKind.BANK_FEE
         if (text.contains("خودپرداز") || text.contains("ATM", true)) return BankSmsKind.ATM_WITHDRAWAL
         if (transfer.any { text.contains(it, true) }) {
@@ -81,7 +81,7 @@ object SmsDeduplicationEngine {
 }
 
 object BankSmsParser {
-    private val amountPattern = Regex("(?:مبلغ(?:\\s*(?:تراکنش|خرید))?|خرید|برداشت|واریز|انتقال|کارمزد|دریافت\\s*وجه)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
+    private val amountPattern = Regex("(?:مبلغ(?:\\s*(?:تراکنش|خرید))?|خرید(?:\\s*مبلغ)?|برداشت(?:\\s*مبلغ)?|واریز(?:\\s*مبلغ)?|انتقال(?:\\s*مبلغ)?|کارمزد|دریافت\\s*وجه)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val balancePattern = Regex("(?:موجودی(?:\\s*(?:فعلی|پس\\s*از\\s*تراکنش))?|مانده(?:\\s*حساب)?)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val availablePattern = Regex("(?:موجودی\\s*قابل\\s*برداشت|قابل\\s*برداشت)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val blockedPattern = Regex("(?:موجودی\\s*مسدود|مبلغ\\s*مسدود|مسدودی)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
@@ -236,7 +236,7 @@ object TransactionReconciliationEngine {
         val used = mutableSetOf<String>()
         pending.filter { it.kind == BankSmsKind.TRANSFER_OUT }.forEach { outgoing ->
             if (outgoing.id in used) return@forEach
-            val sourceId = BankAccountMatcher.match(outgoing, links, emptyList()) ?: return@forEach
+            val sourceId = BankAccountMatcher.match(outgoing, links, cards) ?: return@forEach
             val source = links.firstOrNull { it.id == sourceId } ?: return@forEach
             val amount = BankSmsParser.toToman(outgoing.amount!!, outgoing.amountUnit) ?: return@forEach
             val incoming = pending.firstOrNull { candidate ->
@@ -248,7 +248,7 @@ object TransactionReconciliationEngine {
                     kotlin.math.abs((candidate.transactionAt ?: candidate.receivedAt) -
                         (outgoing.transactionAt ?: outgoing.receivedAt)) <= windowMillis
             } ?: return@forEach
-            val destinationId = BankAccountMatcher.match(incoming, links, emptyList()) ?: return@forEach
+            val destinationId = BankAccountMatcher.match(incoming, links, cards) ?: return@forEach
             val destination = links.firstOrNull { it.id == destinationId } ?: return@forEach
             if (source.financeAccountId == destination.financeAccountId) return@forEach
             result += BankSmsTransferPair(outgoing, incoming, sourceId, destinationId, amount)
