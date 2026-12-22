@@ -78,6 +78,7 @@ fun AccountSelector(
 fun EntryDialog(
     initial: FinanceEntry?,
     accounts: List<FinanceAccount>,
+    categories: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (FinanceEntry) -> Unit
 ) {
@@ -121,6 +122,13 @@ fun EntryDialog(
                     Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
+                categories.distinct().take(6).chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        group.forEach { option ->
+                            TextButton(onClick = { category = option }) { Text(option, fontSize = 10.sp) }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
