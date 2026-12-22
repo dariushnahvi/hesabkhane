@@ -742,10 +742,8 @@ fun HesabKhaneApp() {
         if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
     }
 
-    BackHandler(enabled=isLocked) { }
-
-    BackHandler(enabled = currentScreen != Screen.HOME.name) {
-        currentScreen = Screen.HOME.name
+    BackHandler(enabled = isLocked || currentScreen != Screen.HOME.name) {
+        if (!isLocked) currentScreen = Screen.HOME.name
     }
 
     val editingEntry = editingEntryId?.let { id -> entries.firstOrNull { it.id == id } }
