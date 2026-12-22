@@ -319,10 +319,21 @@ object LocalFinanceStore {
             BankProfile(item.optString("id"), item.optString("bankName"), item.optString("bankCode"),
                 item.optString("senderPatterns"), item.optBoolean("active", true))
         }
-        if (stored.isNotEmpty()) return stored
         val defaults = BankPatternRegistry.defaultProfiles()
-        saveBankProfiles(context, defaults)
-        return defaults
+        if (stored.isEmpty()) {
+            saveBankProfiles(context, defaults)
+            return defaults
+        }
+        // Merge newly supported profiles for existing installations without
+        // replacing custom senders or the user's active/inactive choices.
+        val existingNames = stored.map { it.bankName.trim().lowercase(java.util.Locale.ROOT) }.toSet()
+        val existingIds = stored.map { it.id }.toSet()
+        val merged = stored + defaults.filterNot { profile ->
+            profile.id in existingIds ||
+                profile.bankName.trim().lowercase(java.util.Locale.ROOT) in existingNames
+        }
+        if (merged.size != stored.size) saveBankProfiles(context, merged)
+        return merged
     }
 
     fun saveBankProfiles(context: Context, profiles: List<BankProfile>) {

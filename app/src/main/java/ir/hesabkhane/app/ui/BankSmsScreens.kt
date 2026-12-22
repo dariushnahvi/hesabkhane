@@ -1,5 +1,8 @@
 package ir.hesabkhane.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -81,12 +85,37 @@ fun BankSmsAssistantScreen(
     var showCardDialog by rememberSaveable { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<BankCard?>(null) }
     var statusFilter by rememberSaveable { mutableStateOf("ALL") }
-    val visibleRecords=when(statusFilter) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var kindFilter by rememberSaveable { mutableStateOf("ALL") }
+    var bankFilter by rememberSaveable { mutableStateOf("ALL") }
+    var minAmountText by rememberSaveable { mutableStateOf("") }
+    var maxAmountText by rememberSaveable { mutableStateOf("") }
+    val bankOptions = records.map { it.bankName }.distinct().sorted()
+    val statusRecords=when(statusFilter) {
         "PENDING" -> records.filter{it.status==BankSmsStatus.PENDING}
         "REGISTERED" -> records.filter{it.status==BankSmsStatus.REGISTERED}
         "IGNORED" -> records.filter{it.status==BankSmsStatus.IGNORED}
         "SUSPICIOUS" -> records.filter{it.status==BankSmsStatus.SUSPICIOUS}
         else -> records
+    }
+    val visibleRecords=statusRecords.filter { record ->
+        val term = searchQuery.trim()
+        val matchesQuery = term.isBlank() || record.bankName.contains(term, ignoreCase=true) ||
+            record.sender.contains(term, ignoreCase=true) || record.rawText.contains(term, ignoreCase=true) ||
+            record.reference.orEmpty().contains(term, ignoreCase=true) || record.lastFourDigits.orEmpty().contains(term)
+        val matchesKind = kindFilter == "ALL" ||
+            (kindFilter == "PURCHASE" && record.kind==BankSmsKind.PURCHASE) ||
+            (kindFilter == "DEPOSIT" && record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)) ||
+            (kindFilter == "WITHDRAWAL" && record.kind in setOf(BankSmsKind.WITHDRAWAL,BankSmsKind.ATM_WITHDRAWAL)) ||
+            (kindFilter == "TRANSFER" && record.kind in setOf(BankSmsKind.TRANSFER_IN,BankSmsKind.TRANSFER_OUT)) ||
+            (kindFilter == "FAILED" && record.kind==BankSmsKind.FAILED)
+        val amountToman = record.amount?.let { BankSmsParser.toToman(it, record.amountUnit) }
+        val minimum = MoneyFormat.normalizeDigits(minAmountText).filter(Char::isDigit).toLongOrNull()
+        val maximum = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
+        val matchesBank = bankFilter == "ALL" || record.bankName == bankFilter
+        val matchesMinimum = minimum == null || (amountToman != null && amountToman >= minimum)
+        val matchesMaximum = maximum == null || (amountToman != null && amountToman <= maximum)
+        matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
     }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val registered=records.count { it.status==BankSmsStatus.REGISTERED }
@@ -115,7 +144,7 @@ fun BankSmsAssistantScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(18.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("ورود پیامک",fontWeight=FontWeight.Bold)
                     Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
@@ -135,7 +164,7 @@ fun BankSmsAssistantScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(18.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("مدیریت بانک، حساب و کارت",fontWeight=FontWeight.Bold)
                     Text("هر کارت به یک حساب واقعی متصل می‌شود. چند کارت برای یک حساب، موجودی مستقل و تکراری ایجاد نمی‌کنند.",
@@ -184,12 +213,12 @@ fun BankSmsAssistantScreen(
             }
             items(balanceHistory.take(30),key={"balance-history-" + it.id}) { row ->
                 val bankLink=bankLinks.firstOrNull{it.id==row.bankAccountId}
-                Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(13.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(13.dp)) {
                     Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text(bankLink?.accountTitle ?: "حساب بانکی حذف‌شده",fontWeight=FontWeight.SemiBold,fontSize=12.sp)
-                        row.reportedBalance?.let { Text("موجودی: " + MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel(),fontSize=10.sp) }
-                        row.availableBalance?.let { Text("قابل برداشت: " + MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel(),fontSize=10.sp,color=SmsMuted) }
-                        row.blockedBalance?.let { Text("مسدود: " + MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel(),fontSize=10.sp,color=SmsMuted) }
+                        row.reportedBalance?.let { Text("موجودی: " + MoneyFormat.formatTomanWithWords(it),fontSize=10.sp) }
+                        row.availableBalance?.let { Text("قابل برداشت: " + MoneyFormat.formatTomanWithWords(it),fontSize=10.sp,color=SmsMuted) }
+                        row.blockedBalance?.let { Text("مسدود: " + MoneyFormat.formatTomanWithWords(it),fontSize=10.sp,color=SmsMuted) }
                         Text(DateDisplay.format(row.observedAt) + " · " + row.note,fontSize=9.sp,color=SmsMuted)
                     }
                 }
@@ -204,7 +233,7 @@ fun BankSmsAssistantScreen(
             items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
                 Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFEAF3EE)),shape=RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text(MoneyFormat.formatToman(pair.amountToman) + " " + MoneyFormat.currencyLabel(),
+                        Text(MoneyFormat.formatTomanWithWords(pair.amountToman),
                             fontWeight=FontWeight.Bold,color=SmsGreen)
                         val source=bankLinks.firstOrNull{it.id==pair.sourceBankAccountId}?.accountTitle ?: "مبدأ"
                         val destination=bankLinks.firstOrNull{it.id==pair.destinationBankAccountId}?.accountTitle ?: "مقصد"
@@ -215,6 +244,46 @@ fun BankSmsAssistantScreen(
             }
         }
         item { Text("فهرست پیامک‌ها",fontWeight=FontWeight.Bold,color=SmsInk) }
+        item {
+            OutlinedTextField(
+                value=searchQuery, onValueChange={searchQuery=it}, modifier=Modifier.fillMaxWidth(),
+                singleLine=true, label={Text("جست‌وجو در بانک، فرستنده، متن یا شماره پیگیری")}
+            )
+        }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                FilterChip(selected=bankFilter=="ALL",onClick={bankFilter="ALL"},label={Text("همه بانک‌ها",fontSize=9.sp)})
+                bankOptions.forEach { bank ->
+                    FilterChip(selected=bankFilter==bank,onClick={bankFilter=bank},label={Text(bank,fontSize=9.sp)})
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value=minAmountText,
+                    onValueChange={minAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("حداقل تومان")},
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
+                )
+                OutlinedTextField(
+                    value=maxAmountText,
+                    onValueChange={maxAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("حداکثر تومان")},
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
+                )
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                listOf("ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
+                    "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق"
+                ).forEach { (key,label) ->
+                    FilterChip(selected=kindFilter==key,onClick={kindFilter=key},label={Text(label,fontSize=9.sp)})
+                }
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 listOf(
@@ -233,7 +302,7 @@ fun BankSmsAssistantScreen(
             }
         }
         if(visibleRecords.isEmpty()) item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Text(if(records.isEmpty())
                     "هنوز پیامکی وارد نشده است. یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار."
                     else "در این دسته پیامکی وجود ندارد.",
@@ -274,7 +343,7 @@ fun BankSmsAssistantScreen(
 
 @Composable
 private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
-    Card(modifier,colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(12.dp)) {
+    Card(modifier,colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             Text(value.toString(),fontSize=18.sp,fontWeight=FontWeight.Bold,color=SmsGreen)
             Text(label,fontSize=9.sp,color=SmsMuted)
@@ -284,25 +353,29 @@ private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
 
 @Composable
 private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
+    var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     val color=when(record.status) {
         BankSmsStatus.REGISTERED->SmsGreen
         BankSmsStatus.SUSPICIOUS->SmsRed
         BankSmsStatus.IGNORED->SmsMuted
         BankSmsStatus.PENDING->SmsAmber
     }
-    Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Text(record.bankName,fontWeight=FontWeight.Bold,color=SmsInk)
                 Text(record.status.label(),fontSize=10.sp,color=color)
             }
             Text(record.kind.label() + " · فرستنده: " + record.sender,fontSize=10.sp,color=SmsMuted)
-            record.amount?.let {
-                val value=ir.hesabkhane.app.data.BankSmsParser.toToman(it,record.amountUnit) ?: it
-                Text(MoneyFormat.formatToman(value) + " " + record.amountUnit.label(),
+            record.amount?.let { rawAmount ->
+                Text(MoneyFormat.formatRawAmountWithWords(rawAmount, record.amountUnit.label()),
                     fontWeight=FontWeight.Bold,color=SmsGreen,fontSize=14.sp)
             }
-            Text(record.rawText.ifBlank { record.note }.take(200),fontSize=10.sp,color=SmsMuted,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(record.rawText.ifBlank { record.note },fontSize=10.sp,color=SmsMuted,
+                maxLines=if(expanded) 30 else 2,overflow=TextOverflow.Ellipsis)
+            if(record.rawText.isNotBlank()) TextButton(onClick={expanded=!expanded}) {
+                Text(if(expanded) "بستن متن کامل" else "نمایش متن کامل پیامک",fontSize=10.sp)
+            }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                 TextButton(onClick=onDelete){Text("حذف",color=SmsRed,fontSize=10.sp)}
                 if(record.status==BankSmsStatus.PENDING||record.status==BankSmsStatus.SUSPICIOUS) {
@@ -318,21 +391,21 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
 private fun BankReconciliationCard(
     link:BankAccountLink,financeAccountName:String,ledgerBalance:Long,difference:Long?,onAdjust:()->Unit
 ) {
-    Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text(link.accountTitle,fontWeight=FontWeight.Bold,color=SmsInk)
             Text(link.maskedAccountNumber + " · " + financeAccountName,fontSize=10.sp,color=SmsMuted)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Text("ماندهٔ دفتر",fontSize=10.sp,color=SmsMuted)
-                Text(MoneyFormat.formatToman(ledgerBalance) + " " + MoneyFormat.currencyLabel(),fontWeight=FontWeight.SemiBold,fontSize=11.sp)
+                Text(MoneyFormat.formatTomanWithWords(ledgerBalance),fontWeight=FontWeight.SemiBold,fontSize=11.sp)
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 Text("آخرین موجودی بانک",fontSize=10.sp,color=SmsMuted)
-                Text(link.reportedBankBalance?.let { MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel() } ?: "هنوز ثبت نشده",
+                Text(link.reportedBankBalance?.let { MoneyFormat.formatTomanWithWords(it) } ?: "هنوز ثبت نشده",
                     fontWeight=FontWeight.SemiBold,fontSize=11.sp)
             }
             if(difference!=null) {
-                Text("اختلاف: " + MoneyFormat.formatToman(difference) + " " + MoneyFormat.currencyLabel(),
+                Text("اختلاف: " + MoneyFormat.formatTomanWithWords(difference),
                     color=if(difference==0L)SmsGreen else SmsAmber,fontWeight=FontWeight.Bold,fontSize=12.sp)
                 Text("آخرین به‌روزرسانی: " + (link.lastReconciledAt?.let(DateDisplay::format) ?: "نامشخص"),
                     color=SmsMuted,fontSize=10.sp)
@@ -340,8 +413,8 @@ private fun BankReconciliationCard(
                     Text("ثبت اصلاح مغایرت به‌عنوان رویداد مالی")
                 }
             }
-            link.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel(),fontSize=10.sp,color=SmsMuted)}
-            link.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatToman(it) + " " + MoneyFormat.currencyLabel(),fontSize=10.sp,color=SmsMuted)}
+            link.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatTomanWithWords(it),fontSize=10.sp,color=SmsMuted)}
+            link.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatTomanWithWords(it),fontSize=10.sp,color=SmsMuted)}
         }
     }
 }
@@ -462,7 +535,7 @@ private fun BankSmsReviewDialog(
                 color=if(record.confidence==BankSmsConfidence.HIGH)SmsGreen else SmsAmber)
             val hasBalance=record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null
             if(record.amount!=null) {
-                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatToman(amountInToman ?: record.amount) + " " + unit.label(),fontWeight=FontWeight.Bold)
+                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatTomanWithWords(amountInToman ?: record.amount),fontWeight=FontWeight.Bold)
             }
             if(record.amount!=null||hasBalance) {
                 Text("واحد پول را تأیید کن:",fontSize=10.sp,color=SmsMuted)
@@ -474,9 +547,9 @@ private fun BankSmsReviewDialog(
             }
             if(hasBalance) {
                 Text("موجودی بانک از مبلغ تراکنش جداست.",fontWeight=FontWeight.SemiBold,fontSize=11.sp)
-                record.reportedBalance?.let{Text("موجودی: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
-                record.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
-                record.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatToman(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it) + " " + unit.label(),fontSize=10.sp)}
+                record.reportedBalance?.let{Text("موجودی: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
+                record.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
+                record.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
             }
             OutlinedButton(onClick={linkMenu=true},modifier=Modifier.fillMaxWidth()){Text(selectedLink?.accountTitle ?: "انتخاب حساب بانکی")}
             DropdownMenu(expanded=linkMenu,onDismissRequest={linkMenu=false}) {

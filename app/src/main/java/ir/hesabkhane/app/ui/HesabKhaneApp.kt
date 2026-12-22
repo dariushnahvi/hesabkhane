@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1066,21 +1068,29 @@ fun HesabKhaneApp(
     val editingAccount = editingAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        val systemDark = isSystemInDarkTheme()
         MaterialTheme(
-            colorScheme = lightColorScheme(
-                primary = AppGreen,
+            colorScheme = if (systemDark) darkColorScheme(
+                primary = Color(0xFF83B8EA),
+                onPrimary = Color(0xFF10243B),
+                secondary = Color(0xFF61C6A7),
+                background = Color(0xFF0F1724),
+                surface = Color(0xFF1A2638),
+                onSurface = Color(0xFFEAF1FA)
+            ) else lightColorScheme(
+                primary = Color(0xFF17385F),
                 onPrimary = Color.White,
-                secondary = Color(0xFF78A895),
-                background = Color(0xFFF5F8F6),
+                secondary = Color(0xFF24836B),
+                background = Color(0xFFF3F6FB),
                 surface = Color.White,
-                onSurface = Ink
+                onSurface = Color(0xFF17263A)
             )
         ) {
             androidx.compose.material3.Scaffold(
-                containerColor = Color(0xFFF5F8F6),
+                containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
                     val primaryTabs = listOf(Screen.HOME, Screen.TRANSACTIONS, Screen.ACCOUNTS, Screen.MORE)
-                    NavigationBar(containerColor = Color.White) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
                                 selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name)) {
@@ -1095,27 +1105,30 @@ fun HesabKhaneApp(
                 }
             ) { padding ->
                 Column(
-                    modifier = Modifier.fillMaxSize().background(Color(0xFFF5F8F6)).padding(padding)
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                        Text("حساب‌خانه", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppGreen)
-                        Text("مدیریت مالی شخصی", fontSize = 11.sp, color = Muted)
+                        Text("حساب‌خانه", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("مدیریت مالی شخصی", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     message?.let { text ->
                         Surface(
-                            color = Color(0xFFE8F2ED),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
                         ) {
-                            Text(text, modifier = Modifier.padding(10.dp), color = AppGreen, fontSize = 11.sp)
+                            Text(text, modifier = Modifier.padding(10.dp),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 11.sp)
                         }
                     }
                     when (Screen.valueOf(currentScreen)) {
                         Screen.HOME -> HomeScreen(
                             entries, goals, income, expense, balance, accounts, accountBalances,
+                            bankSmsRecords = bankSmsRecords,
                             onAdd = { editingEntryId = null; showEntryDialog = true },
                             onGoToTransactions = { currentScreen = Screen.TRANSACTIONS.name },
-                            onGoToAccounts = { currentScreen = Screen.ACCOUNTS.name }
+                            onGoToAccounts = { currentScreen = Screen.ACCOUNTS.name },
+                            onGoToBankSms = { currentScreen = Screen.BANK_SMS.name }
                         )
                         Screen.TRANSACTIONS -> TransactionsScreen(
                             entries, accounts,
@@ -1372,7 +1385,7 @@ fun HesabKhaneApp(
         androidx.compose.material3.AlertDialog(
             onDismissRequest={pendingBankAdjustment=null},
             title={Text("ثبت رویداد اصلاح مغایرت")},
-            text={Text("اختلاف موجودی حساب «" + link.accountTitle + "» برابر " + MoneyFormat.formatToman(delta) + " " + MoneyFormat.currencyLabel() + " است. با تأیید، یک تراکنش مستقل و قابل پیگیری در دفتر ثبت می‌شود؛ مقدار موجودی به‌صورت مخفیانه تغییر نمی‌کند.")},
+            text={Text("اختلاف موجودی حساب «" + link.accountTitle + "» برابر " + MoneyFormat.formatTomanWithWords(delta) + " است. با تأیید، یک تراکنش مستقل و قابل پیگیری در دفتر ثبت می‌شود؛ مقدار موجودی به‌صورت مخفیانه تغییر نمی‌کند.")},
             confirmButton={androidx.compose.material3.TextButton(onClick={applyBankBalanceAdjustment(link,delta)}){Text("تأیید و ثبت رویداد")}},
             dismissButton={androidx.compose.material3.TextButton(onClick={pendingBankAdjustment=null}){Text("انصراف")}}
         )

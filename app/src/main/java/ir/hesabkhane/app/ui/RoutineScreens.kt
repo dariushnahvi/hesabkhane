@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.OutlinedButton
@@ -79,7 +80,7 @@ fun RecurringScreen(
         if(rules.isEmpty()) item { Text("هنوز قاعده‌ای ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
         items(rules,key={it.id}) { rule ->
             val due=rule.nextDueAt<=System.currentTimeMillis()
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(rule.title,fontWeight=FontWeight.Bold)
@@ -87,7 +88,7 @@ fun RecurringScreen(
                             color=if(!rule.active)RoutineMuted else if(due)RoutineRed else RoutineGreen,fontSize=11.sp)
                     }
                     Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=RoutineMuted,fontSize=11.sp)
-                    Text("${MoneyFormat.formatToman(rule.amount)} ${MoneyFormat.currencyLabel()}",fontWeight=FontWeight.SemiBold)
+                    Text("${MoneyFormat.formatTomanWithWords(rule.amount)}",fontWeight=FontWeight.SemiBold)
                     Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=RoutineMuted,fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
@@ -180,14 +181,14 @@ fun BillsScreen(
         if(bills.isEmpty()) item { Text("یادآوری ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
         items(bills.sortedBy{it.dueAt},key={it.id}) { bill ->
             val late=!bill.paid&&bill.dueAt<System.currentTimeMillis()
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(bill.title,fontWeight=FontWeight.Bold)
                         Text(if(bill.paid)"پرداخت شده" else if(late)"سررسید گذشته" else "در انتظار",
                             color=if(bill.paid)RoutineGreen else if(late)RoutineRed else RoutineMuted,fontSize=11.sp)
                     }
-                    Text("${MoneyFormat.formatToman(bill.amount)} ${MoneyFormat.currencyLabel()} · ${accounts.firstOrNull{it.id==bill.accountId}?.name?: "حساب نامشخص"}",
+                    Text("${MoneyFormat.formatTomanWithWords(bill.amount)} · ${accounts.firstOrNull{it.id==bill.accountId}?.name?: "حساب نامشخص"}",
                         fontSize=12.sp)
                     Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=RoutineMuted,fontSize=11.sp)
                     if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=RoutineMuted,fontSize=10.sp)
@@ -261,7 +262,7 @@ fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(Stri
         }
         if(categories.isEmpty()) item { Text("هنوز دسته‌بندی سفارشی وجود ندارد.",color=RoutineMuted,modifier=Modifier.padding(12.dp)) }
         items(categories.distinct(),key={it}) { category ->
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(12.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(category,fontWeight=FontWeight.Medium)
                     TextButton(onClick={onDelete(category)}){Text("حذف",color=RoutineRed)}
@@ -293,7 +294,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -314,7 +315,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("اعلان‌ها",fontWeight=FontWeight.Bold)
                     Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=RoutineMuted)
@@ -323,7 +324,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("حریم خصوصی",fontWeight=FontWeight.Bold)
                     Text("اطلاعات مالی روی همین دستگاه ذخیره می‌شوند. همگام‌سازی ابری فعال نیست؛ فایل CSV رمزگذاری نمی‌شود.",
@@ -336,7 +337,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("قفل برنامه",fontWeight=FontWeight.Bold)
                     Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=RoutineMuted)
@@ -423,18 +424,19 @@ fun WelcomeLoginScreen(
     onSetupPin:()->Unit
 ) {
     var pin by rememberSaveable { mutableStateOf("") }
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     androidx.compose.material3.MaterialTheme(
-        colorScheme=androidx.compose.material3.lightColorScheme(
-            primary=Color(0xFF176B55),
-            onPrimary=Color.White,
-            background=Color(0xFFF2F6F3),
-            surface=Color.White,
-            onSurface=Color(0xFF202A26)
+        colorScheme=if (dark) androidx.compose.material3.darkColorScheme(
+            primary=Color(0xFF83B8EA), onPrimary=Color(0xFF10243B),
+            background=Color(0xFF0F1724), surface=Color(0xFF1A2638), onSurface=Color(0xFFEAF1FA)
+        ) else androidx.compose.material3.lightColorScheme(
+            primary=Color(0xFF17385F), onPrimary=Color.White,
+            background=Color(0xFFF3F6FB), surface=Color.White, onSurface=Color(0xFF17263A)
         )
     ) {
         Column(
-            modifier=Modifier.fillMaxSize().background(Color(0xFFF2F6F3)),
+            modifier=Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
             horizontalAlignment=Alignment.CenterHorizontally
         ) {
             LazyColumn(
@@ -473,7 +475,7 @@ fun WelcomeLoginScreen(
                 item {
                     Card(
                         modifier=Modifier.fillMaxWidth(),
-                        colors=CardDefaults.cardColors(containerColor=Color.White),
+                        colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         shape=RoundedCornerShape(24.dp),
                         elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
                     ) {

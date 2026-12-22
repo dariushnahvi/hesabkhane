@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -322,7 +323,7 @@ fun ContributionDialog(
         title = { Text("افزودن به ${goal.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("مبلغ باقی‌مانده تا هدف: ${MoneyFormat.formatToman(remaining)} ${MoneyFormat.currencyLabel()}")
+                Text("مبلغ باقی‌مانده تا هدف: ${MoneyFormat.formatTomanWithWords(remaining)}")
                 AccountSelector(accounts, accountId, "برداشت از حساب", { accountId = it })
                 OutlinedTextField(
                     amount, { amount = it }, label = { Text("مبلغ به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
@@ -362,7 +363,7 @@ fun WithdrawalDialog(
         title = { Text("برداشت از ${goal.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(maximumAmount)} ${MoneyFormat.currencyLabel()}")
+                Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatTomanWithWords(maximumAmount)}")
                 AccountSelector(accounts, destinationAccountId, "واریز به حساب", { destinationAccountId = it })
                 OutlinedTextField(
                     amount, { amount = it }, label = { Text("مبلغ برداشت به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
@@ -425,7 +426,7 @@ fun InstallmentDialog(
                     Text("سررسید بعدی: ${formatEntryDate(nextDueAt)}")
                 }
                 if (initial != null) {
-                    Text("پرداخت‌شده تا امروز: ${MoneyFormat.formatToman(initial.paidAmount)} ${MoneyFormat.currencyLabel()} در ${initial.paidPeriods} قسط")
+                    Text("پرداخت‌شده تا امروز: ${MoneyFormat.formatTomanWithWords(initial.paidAmount)} در ${initial.paidPeriods} قسط")
                 } else {
                     Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
                 }

@@ -35,7 +35,14 @@ object BankSmsClassifier {
 }
 
 object BankPatternRegistry {
-    private val bankNames = listOf("ملت", "ملی", "صادرات", "تجارت", "سپه", "پاسارگاد", "سامان", "کشاورزی")
+    private val bankNames = listOf(
+        "ملت", "ملی", "صادرات", "تجارت", "سپه", "پاسارگاد", "سامان", "کشاورزی",
+        "رفاه", "مسکن", "پست بانک ایران", "توسعه تعاون", "توسعه صادرات ایران", "صنعت و معدن",
+        "اقتصاد نوین", "پارسیان", "سرمایه", "شهر", "دی", "گردشگری", "آینده", "ایران زمین",
+        "خاورمیانه", "کارآفرین", "سینا", "قرض الحسنه مهر ایران", "قرض الحسنه رسالت",
+        "موسسه اعتباری ملل", "نور", "بلو", "بانکینو", "ویپاد", "انصار", "حکمت ایرانیان",
+        "موسسه اعتباری کوثر", "ایران ونزوئلا"
+    )
     private val aliases = mapOf(
         "ملت" to listOf("بانک ملت", "mellat", "mellatbank"),
         "ملی" to listOf("بانک ملی", "bmi", "bmiir"),
@@ -44,7 +51,35 @@ object BankPatternRegistry {
         "سپه" to listOf("بانک سپه", "sepah", "sepahbank"),
         "پاسارگاد" to listOf("بانک پاسارگاد", "pasargad"),
         "سامان" to listOf("بانک سامان", "saman", "sb24"),
-        "کشاورزی" to listOf("بانک کشاورزی", "keshavarzi", "bki")
+        "کشاورزی" to listOf("بانک کشاورزی", "keshavarzi", "bki"),
+        "رفاه" to listOf("بانک رفاه", "refah", "refahbank"),
+        "مسکن" to listOf("بانک مسکن", "maskan", "maskanbank"),
+        "پست بانک ایران" to listOf("پست بانک", "post bank", "postbank", "postbankiran"),
+        "توسعه تعاون" to listOf("بانک توسعه تعاون", "ttbank", "tosee taavon"),
+        "توسعه صادرات ایران" to listOf("بانک توسعه صادرات", "edbi", "tosee saderat"),
+        "صنعت و معدن" to listOf("بانک صنعت و معدن", "bim", "sanat madan"),
+        "اقتصاد نوین" to listOf("بانک اقتصادنوین", "enbank", "eghtesadnovin"),
+        "پارسیان" to listOf("بانک پارسیان", "parsian", "parsianbank"),
+        "سرمایه" to listOf("بانک سرمایه", "sarmayeh", "sarmayehbank"),
+        "شهر" to listOf("بانک شهر", "shahr", "shahrbank"),
+        "دی" to listOf("بانک دی", "daybank", "day bank"),
+        "گردشگری" to listOf("بانک گردشگری", "tourism bank", "tourismbank"),
+        "آینده" to listOf("بانک آینده", "ayandeh", "ayandehbank"),
+        "ایران زمین" to listOf("بانک ایران زمین", "iranzamin", "izbank"),
+        "خاورمیانه" to listOf("بانک خاورمیانه", "middle east bank", "mebank"),
+        "کارآفرین" to listOf("بانک کارآفرین", "karafarin", "karafarinbank"),
+        "سینا" to listOf("بانک سینا", "sinabank", "sina bank"),
+        "قرض الحسنه مهر ایران" to listOf("بانک مهر ایران", "mehr iran", "qmb", "mehriran"),
+        "قرض الحسنه رسالت" to listOf("بانک رسالت", "resalat", "rqbank"),
+        "موسسه اعتباری ملل" to listOf("موسسه ملل", "melal", "melalbank"),
+        "نور" to listOf("موسسه نور", "noor", "noorbank"),
+        "بلو" to listOf("بلوبانک", "blu", "blubank"),
+        "بانکینو" to listOf("بانکینو", "bankino"),
+        "ویپاد" to listOf("ویپاد", "vpay", "wepod"),
+        "انصار" to listOf("بانک انصار", "ansar", "ansarbank"),
+        "حکمت ایرانیان" to listOf("بانک حکمت ایرانیان", "hekmat", "hekmatiranian"),
+        "موسسه اعتباری کوثر" to listOf("موسسه کوثر", "kosar", "kosarbank"),
+        "ایران ونزوئلا" to listOf("بانک مشترک ایران و ونزوئلا", "iran venezuela bank")
     )
 
     fun defaultProfiles(): List<BankProfile> = bankNames.map { name ->
@@ -54,9 +89,12 @@ object BankPatternRegistry {
     fun detect(sender: String, body: String, profiles: List<BankProfile>): BankProfile? {
         val source = BankSmsParser.normalize(sender + " " + body).lowercase(Locale.ROOT)
         profiles.firstOrNull { profile ->
-            profile.active && profile.senderPatterns.split('|', ',', ';')
-                .map(String::trim).filter(String::isNotEmpty)
-                .any { token -> source.contains(BankSmsParser.normalize(token).lowercase(Locale.ROOT)) }
+            profile.active && (
+                (profile.bankCode.isNotBlank() && source.contains(profile.bankCode.lowercase(Locale.ROOT))) ||
+                    profile.senderPatterns.split('|', ',', ';')
+                        .map(String::trim).filter(String::isNotEmpty)
+                        .any { token -> source.contains(BankSmsParser.normalize(token).lowercase(Locale.ROOT)) }
+            )
         }?.let { return it }
         return profiles.firstOrNull { profile ->
             val shortName = BankSmsParser.normalize(profile.bankName).removePrefix("بانک ").trim()
@@ -161,7 +199,7 @@ object BankSmsParser {
             amount = amount, amountUnit = unit, transactionAt = txAt, receivedAt = receivedAt,
             lastFourDigits = cardNumber, maskedAccountNumber = maskedAccount, reference = reference?.take(80),
             reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
-            confidence = confidence, status = status, rawText = maskedText.take(2000),
+            confidence = confidence, status = status, rawText = maskedText.take(5000),
             note = when {
                 kind == BankSmsKind.FAILED -> "تراکنش ناموفق است و قابل ثبت در دفتر نیست."
                 kind == BankSmsKind.BALANCE -> "موجودی بانک جدا از ماندهٔ دفتر نگه‌داری می‌شود."

@@ -1,4 +1,4 @@
-HesabKhane 1.1.0 (versionCode 12)
+HesabKhane 1.2.0 (versionCode 13)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Compile SDK / Target SDK: 36
@@ -14,7 +14,7 @@ Bank SMS assistant:
 - All SMS parsing is local; no SMS body is sent to any server.
 - OTP/security SMS bodies are not persisted; full card numbers are not stored; only last four digits are used.
 - Generic classifier/parser for Persian, Arabic and English digits, Toman/Rial and transaction/balance separation.
-- Bank profiles for Mellat, Melli, Saderat, Tejarat, Sepah, Pasargad, Saman and Keshavarzi aliases; not a claim that every bank-specific message template has been verified.
+- Bank names/aliases expanded to 36 banks and financial services; generic Persian parser remains in use and exact bank-specific SMS templates are not claimed verified without real samples.
 - Separate bank, bank account link and bank card models; card edit and activate/deactivate support.
 - SHA-256 message fingerprint prevents duplicate import.
 - Explicit user confirmation before transaction entry.
@@ -25,6 +25,13 @@ Bank SMS assistant:
 - Older bank balance messages cannot overwrite newer snapshot; history is saved.
 - Reconciliation adjustments are explicit ledger events.
 - SMS records, bank mappings, cards and balance history are stored in encrypted local storage and backup v4; restore supports backup versions 1-3.
+- SMS list supports expandable saved text, sender/body/reference search, bank/type/status and amount filters.
+- Home screen includes SMS assistant shortcut and pending count.
+
+Money display and visual design:
+- Persian number-to-words formatter used across financial screens; respects configured Rial/Toman unit and hidden-amount setting.
+- Home balance hero redesigned with navy/blue gradient, net cash-flow bars for the latest seven days, and bank assistant card.
+- System light/dark color schemes and compact content-size transitions added.
 
 Existing financial features:
 - Multiple accounts, transactions, savings, installments, assets, budgets, reports, recurring entries, bill reminders, settings, PIN, local AES-GCM storage and encrypted .hkb backup.
