@@ -276,8 +276,8 @@ fun SettingsScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        if(settings.currencyUnit=="toman") Button(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("تومان")}
-                        else OutlinedButton(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("تومان")}
+                        if(settings.currencyUnit=="toman") Button(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("${MoneyFormat.currencyLabel()}")}
+                        else OutlinedButton(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("${MoneyFormat.currencyLabel()}")}
                         if(settings.currencyUnit=="rial") Button(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
                         else OutlinedButton(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
                     }
