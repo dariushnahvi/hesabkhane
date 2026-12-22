@@ -244,17 +244,83 @@ object LocalFinanceStore {
         writeValue(context,"budgets",array.toString())
     }
 
+    fun loadRecurringTransactions(context: Context): List<RecurringTransaction> =
+        readArray(context,"recurring") { item ->
+            RecurringTransaction(item.optString("id"),item.optString("title"),item.optLong("amount"),
+                item.optBoolean("income"),item.optString("category","متفرقه"),
+                item.optString("accountId","cash-default"),item.optInt("intervalDays",30),
+                item.optLong("nextDueAt"),item.optBoolean("active",true))
+        }
+
+    fun saveRecurringTransactions(context: Context, rules: List<RecurringTransaction>) {
+        val array=JSONArray()
+        rules.forEach { rule -> array.put(JSONObject().apply {
+            put("id",rule.id);put("title",rule.title);put("amount",rule.amount);put("income",rule.isIncome)
+            put("category",rule.category);put("accountId",rule.accountId);put("intervalDays",rule.intervalDays)
+            put("nextDueAt",rule.nextDueAt);put("active",rule.active)
+        }) }
+        writeValue(context,"recurring",array.toString())
+    }
+
+    fun loadBillReminders(context: Context): List<BillReminder> =
+        readArray(context,"bills") { item ->
+            BillReminder(item.optString("id"),item.optString("title"),item.optLong("amount"),
+                item.optLong("dueAt"),item.optString("accountId","cash-default"),
+                item.optString("category","قبض و بدهی"),item.optBoolean("repeatMonthly",false),
+                item.optBoolean("paid",false),item.optLong("snoozedUntil",0L))
+        }
+
+    fun saveBillReminders(context: Context,bills:List<BillReminder>) {
+        val array=JSONArray()
+        bills.forEach { bill -> array.put(JSONObject().apply {
+            put("id",bill.id);put("title",bill.title);put("amount",bill.amount);put("dueAt",bill.dueAt)
+            put("accountId",bill.accountId);put("category",bill.category);put("repeatMonthly",bill.repeatMonthly)
+            put("paid",bill.paid);put("snoozedUntil",bill.snoozedUntil)
+        }) }
+        writeValue(context,"bills",array.toString())
+    }
+
+    fun loadCustomCategories(context:Context):List<String> = runCatching {
+        val array=JSONArray(readValue(context,"customCategories"))
+        buildList { for(i in 0 until array.length()) add(array.optString(i)) }.filter{it.isNotBlank()}.distinct()
+    }.getOrDefault(emptyList())
+
+    fun saveCustomCategories(context:Context,categories:List<String>) {
+        val array=JSONArray()
+        categories.map{it.trim()}.filter{it.isNotBlank()}.distinct().forEach(array::put)
+        writeValue(context,"customCategories",array.toString())
+    }
+
+    fun loadUserSettings(context:Context):UserSettings = runCatching {
+        val item=JSONObject(readValue(context,"userSettings"))
+        UserSettings(
+            currencyUnit=item.optString("currencyUnit","toman"),
+            usePersianCalendar=item.optBoolean("usePersianCalendar",true),
+            hideAmounts=item.optBoolean("hideAmounts",false)
+        )
+    }.getOrDefault(UserSettings())
+
+    fun saveUserSettings(context:Context,settings:UserSettings) {
+        val item=JSONObject().apply {
+            put("currencyUnit",settings.currencyUnit)
+            put("usePersianCalendar",settings.usePersianCalendar)
+            put("hideAmounts",settings.hideAmounts)
+        }
+        writeValue(context,"userSettings",item.toString())
+    }
+
     fun exportBackup(context: Context): String = JSONObject().apply {
-        put("format","hesabkhane-backup"); put("version",2); put("createdAt",System.currentTimeMillis())
-        listOf("entries","goals","accounts","transfers","installments","assets","budgets").forEach {
+        put("format","hesabkhane-backup"); put("version",3); put("createdAt",System.currentTimeMillis())
+        listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories").forEach {
             put(it,JSONArray(readValue(context,it)))
         }
+        put("userSettings",JSONObject(readValue(context,"userSettings")))
     }.toString()
 
     fun previewBackup(json:String):BackupPreview {
         val root=JSONObject(json)
         require(root.optString("format")=="hesabkhane-backup") { "فایل پشتیبان حساب‌خانه معتبر نیست." }
-        require(root.optInt("version") in 1..2) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود." }
+        require(root.optInt("version") in 1..3) { "نسخهٔ فایل پشتیبان پشتیبانی نمی‌شود." }
         val required=listOf("entries","goals","accounts","transfers","installments","assets")
         val arrays=required.associateWith { key ->
             root.optJSONArray(key) ?: throw IllegalArgumentException("بخش «$key» در پشتیبان وجود ندارد.")
@@ -305,6 +371,32 @@ object LocalFinanceStore {
                 "یکی از بودجه‌ها تکراری یا نامعتبر است."
             }
         }
+        val recurring=root.optJSONArray("recurring") ?: JSONArray()
+        for(i in 0 until recurring.length()) {
+            val item=recurring.getJSONObject(i)
+            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
+                item.optLong("amount")>0L && item.optInt("intervalDays") in 1..365 &&
+                item.optLong("nextDueAt")>0L && accountIds.contains(item.optString("accountId","cash-default"))) {
+                "اطلاعات تراکنش تکرارشونده نامعتبر است."
+            }
+        }
+        val bills=root.optJSONArray("bills") ?: JSONArray()
+        for(i in 0 until bills.length()) {
+            val item=bills.getJSONObject(i)
+            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
+                item.optLong("amount")>=0L && item.optLong("dueAt")>0L &&
+                accountIds.contains(item.optString("accountId","cash-default"))) {
+                "اطلاعات یادآور قبض نامعتبر است."
+            }
+        }
+        val categories=root.optJSONArray("customCategories") ?: JSONArray()
+        for(i in 0 until categories.length()) require(categories.optString(i).isNotBlank()) {
+            "دسته‌بندی سفارشی خالی است."
+        }
+        val settings=root.optJSONObject("userSettings") ?: JSONObject()
+        require(settings.optString("currencyUnit","toman") in listOf("toman","rial")) {
+            "واحد پول پشتیبان نامعتبر است."
+        }
         return BackupPreview(root.optLong("createdAt",System.currentTimeMillis()),accounts.length(),
             arrays.getValue("entries").length(),arrays.getValue("goals").length(),
             arrays.getValue("transfers").length(),arrays.getValue("installments").length(),
@@ -314,8 +406,10 @@ object LocalFinanceStore {
     fun importBackup(context:Context,json:String) {
         previewBackup(json)
         val root=JSONObject(json)
-        val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets")
-        writeValues(context,keys.associateWith { root.optJSONArray(it)?.toString() ?: "[]" })
+        val keys=listOf("entries","goals","accounts","transfers","installments","assets","budgets","recurring","bills","customCategories")
+        val values=keys.associateWith { root.optJSONArray(it)?.toString() ?: "[]" }.toMutableMap()
+        values["userSettings"]=root.optJSONObject("userSettings")?.toString() ?: "{}"
+        writeValues(context,values)
     }
 
     private fun <T> readArray(context: Context, key: String, mapper: (JSONObject) -> T): List<T> {
