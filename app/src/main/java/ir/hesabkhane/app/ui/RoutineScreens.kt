@@ -1,0 +1,364 @@
+package ir.hesabkhane.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.hesabkhane.app.data.BillReminder
+import ir.hesabkhane.app.data.FinanceAccount
+import ir.hesabkhane.app.data.MoneyFormat
+import ir.hesabkhane.app.data.RecurringTransaction
+import ir.hesabkhane.app.data.UserSettings
+import java.util.Calendar
+
+private val RoutineGreen=Color(0xFF176B55)
+private val RoutineRed=Color(0xFFC34A4A)
+private val RoutineMuted=Color(0xFF738079)
+
+@Composable
+fun RecurringScreen(
+    rules:List<RecurringTransaction>,
+    onAdd:()->Unit,
+    onEdit:(RecurringTransaction)->Unit,
+    onToggle:(RecurringTransaction)->Unit,
+    onRegister:(RecurringTransaction)->Unit,
+    onDelete:(RecurringTransaction)->Unit
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("تراکنش‌های تکرارشونده",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Text("ثبت خودکار انجام نمی‌شود؛ هر نوبت سررسیدشده را خودت تأیید می‌کنی.",color=RoutineMuted,fontSize=11.sp)
+            Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف تراکنش تکرارشونده")}
+        }
+        if(rules.isEmpty()) item { Text("هنوز قاعده‌ای ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
+        items(rules,key={it.id}) { rule ->
+            val due=rule.nextDueAt<=System.currentTimeMillis()
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(rule.title,fontWeight=FontWeight.Bold)
+                        Text(if(!rule.active)"متوقف" else if(due)"سررسید شده" else "فعال",
+                            color=if(!rule.active)RoutineMuted else if(due)RoutineRed else RoutineGreen,fontSize=11.sp)
+                    }
+                    Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=RoutineMuted,fontSize=11.sp)
+                    Text("${MoneyFormat.formatToman(rule.amount)} ${MoneyFormat.currencyLabel()}",fontWeight=FontWeight.SemiBold)
+                    Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=RoutineMuted,fontSize=11.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
+                        TextButton(onClick={onEdit(rule)}){Text("ویرایش")}
+                        TextButton(onClick={onToggle(rule)}){Text(if(rule.active)"توقف" else "فعال‌سازی")}
+                        TextButton(onClick={onDelete(rule)}){Text("حذف",color=RoutineRed)}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RecurringDialog(
+    initial:RecurringTransaction?,
+    accounts:List<FinanceAccount>,
+    categories:List<String>,
+    onDismiss:()->Unit,
+    onSave:(String,Long,Boolean,String,String,Int,Long)->Unit
+) {
+    var title by rememberSaveable(initial?.id){mutableStateOf(initial?.title.orEmpty())}
+    var amount by rememberSaveable(initial?.id){mutableStateOf(initial?.amount?.toString().orEmpty())}
+    var income by rememberSaveable(initial?.id){mutableStateOf(initial?.isIncome?:false)}
+    var category by rememberSaveable(initial?.id){mutableStateOf(initial?.category?:"متفرقه")}
+    var accountId by rememberSaveable(initial?.id){mutableStateOf(initial?.accountId?:accounts.firstOrNull()?.id.orEmpty())}
+    var interval by rememberSaveable(initial?.id){mutableStateOf(initial?.intervalDays?.toString()?:"30")}
+    var nextDue by rememberSaveable(initial?.id){mutableStateOf(initial?.nextDueAt?:System.currentTimeMillis())}
+    var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
+    val parsedAmount=MoneyFormat.parseToman(amount)
+    val parsedInterval=MoneyFormat.normalizeDigits(interval).toIntOrNull()
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={Text(if(initial==null)"قاعدهٔ تکرارشوندهٔ جدید" else "ویرایش قاعدهٔ تکرارشونده")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(income) Button(onClick={income=true},modifier=Modifier.weight(1f)){Text("درآمد")}
+                    else OutlinedButton(onClick={income=true},modifier=Modifier.weight(1f)){Text("درآمد")}
+                    if(!income) Button(onClick={income=false},modifier=Modifier.weight(1f)){Text("هزینه")}
+                    else OutlinedButton(onClick={income=false},modifier=Modifier.weight(1f)){Text("هزینه")}
+                }
+                AccountSelector(accounts,accountId,"حساب", { accountId=it })
+                OutlinedTextField(title,{title=it},label={Text("عنوان")},singleLine=true)
+                OutlinedTextField(amount,{amount=it},label={Text("مبلغ به ${MoneyFormat.currencyLabel()}")},singleLine=true,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
+                Text("دسته‌های موجود: ${categories.distinct().take(6).joinToString("، ")}",fontSize=10.sp,color=RoutineMuted)
+                OutlinedTextField(interval,{interval=it},label={Text("فاصلهٔ تکرار به روز (۱ تا ۳۶۵)")},singleLine=true,
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()) {
+                    Text("اولین سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(nextDue)}")
+                }
+            }
+        },
+        confirmButton={
+            TextButton(onClick={
+                if(title.isNotBlank()&&parsedAmount!=null&&parsedAmount>0&&accountId.isNotBlank()&&
+                    parsedInterval!=null&&parsedInterval in 1..365&&category.isNotBlank()) {
+                    onSave(title.trim(),parsedAmount,income,category.trim(),accountId,parsedInterval,nextDue)
+                }
+            },enabled=title.isNotBlank()&&parsedAmount!=null&&parsedAmount>0&&accountId.isNotBlank()&&
+                parsedInterval!=null&&parsedInterval in 1..365&&category.isNotBlank()){Text("ذخیره")}
+        },
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}}
+    )
+    if(showDate) {
+        val state=rememberDatePickerState(initialSelectedDateMillis=toUtcDay(nextDue))
+        DatePickerDialog(onDismissRequest={showDate=false},
+            confirmButton={TextButton(onClick={state.selectedDateMillis?.let{nextDue=toLocalDay(it)};showDate=false}){Text("انتخاب تاریخ")}},
+            dismissButton={TextButton(onClick={showDate=false}){Text("انصراف")}}){DatePicker(state=state,showModeToggle=false)}
+    }
+}
+
+@Composable
+fun BillsScreen(
+    bills:List<BillReminder>,
+    accounts:List<FinanceAccount>,
+    onAdd:()->Unit,
+    onEdit:(BillReminder)->Unit,
+    onPay:(BillReminder)->Unit,
+    onSnooze:(BillReminder)->Unit,
+    onDelete:(BillReminder)->Unit
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("قبض‌ها و بدهی‌ها",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ یادآور جدید")}
+        }
+        if(bills.isEmpty()) item { Text("یادآوری ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
+        items(bills.sortedBy{it.dueAt},key={it.id}) { bill ->
+            val late=!bill.paid&&bill.dueAt<System.currentTimeMillis()
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(bill.title,fontWeight=FontWeight.Bold)
+                        Text(if(bill.paid)"پرداخت شده" else if(late)"سررسید گذشته" else "در انتظار",
+                            color=if(bill.paid)RoutineGreen else if(late)RoutineRed else RoutineMuted,fontSize=11.sp)
+                    }
+                    Text("${MoneyFormat.formatToman(bill.amount)} ${MoneyFormat.currencyLabel()} · ${accounts.firstOrNull{it.id==bill.accountId}?.name?: "حساب نامشخص"}",
+                        fontSize=12.sp)
+                    Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=RoutineMuted,fontSize=11.sp)
+                    if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=RoutineMuted,fontSize=10.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        OutlinedButton(onClick={onPay(bill)},enabled=!bill.paid){Text("ثبت پرداخت")}
+                        TextButton(onClick={onSnooze(bill)},enabled=!bill.paid){Text("تعویق یک‌روزه")}
+                        TextButton(onClick={onEdit(bill)}){Text("ویرایش")}
+                        TextButton(onClick={onDelete(bill)}){Text("حذف",color=RoutineRed)}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BillDialog(
+    initial:BillReminder?,
+    accounts:List<FinanceAccount>,
+    categories:List<String>,
+    onDismiss:()->Unit,
+    onSave:(String,Long,Long,String,String,Boolean)->Unit
+) {
+    var title by rememberSaveable(initial?.id){mutableStateOf(initial?.title.orEmpty())}
+    var amount by rememberSaveable(initial?.id){mutableStateOf(initial?.amount?.toString().orEmpty())}
+    var accountId by rememberSaveable(initial?.id){mutableStateOf(initial?.accountId?:accounts.firstOrNull()?.id.orEmpty())}
+    var category by rememberSaveable(initial?.id){mutableStateOf(initial?.category?:"قبض و بدهی")}
+    var dueAt by rememberSaveable(initial?.id){mutableStateOf(initial?.dueAt?:System.currentTimeMillis())}
+    var monthly by rememberSaveable(initial?.id){mutableStateOf(initial?.repeatMonthly?:false)}
+    var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
+    val parsed=MoneyFormat.parseToman(amount.ifBlank{"0"})
+    AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"یادآور قبض جدید" else "ویرایش یادآور")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            AccountSelector(accounts,accountId,"حساب پرداخت", {accountId=it})
+            OutlinedTextField(title,{title=it},label={Text("عنوان قبض یا بدهی")},singleLine=true)
+            OutlinedTextField(amount,{amount=it},label={Text("مبلغ تقریبی به ${MoneyFormat.currencyLabel()}")},singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
+            Text("دسته‌ها: ${categories.distinct().take(5).joinToString("، ")}",fontSize=10.sp,color=RoutineMuted)
+            OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()){
+                Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(dueAt)}")
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){
+                Text("تکرار ماهانه")
+                Switch(checked=monthly,onCheckedChange={monthly=it})
+            }
+        }},
+        confirmButton={TextButton(onClick={
+            if(title.isNotBlank()&&parsed!=null&&parsed>=0&&accountId.isNotBlank()&&category.isNotBlank()) {
+                onSave(title.trim(),parsed,dueAt,accountId,category.trim(),monthly)
+            }
+        },enabled=title.isNotBlank()&&parsed!=null&&parsed>=0&&accountId.isNotBlank()&&category.isNotBlank()){Text("ذخیره")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
+    if(showDate) {
+        val state=rememberDatePickerState(initialSelectedDateMillis=toUtcDay(dueAt))
+        DatePickerDialog(onDismissRequest={showDate=false},
+            confirmButton={TextButton(onClick={state.selectedDateMillis?.let{dueAt=toLocalDay(it)};showDate=false}){Text("انتخاب تاریخ")}},
+            dismissButton={TextButton(onClick={showDate=false}){Text("انصراف")}}){DatePicker(state=state,showModeToggle=false)}
+    }
+}
+
+@Composable
+fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(String)->Unit) {
+    var newCategory by rememberSaveable{mutableStateOf("")}
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("دسته‌بندی‌های سفارشی",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            OutlinedTextField(newCategory,{newCategory=it},label={Text("نام دسته‌بندی جدید")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            Button(onClick={if(newCategory.isNotBlank()) {onAdd(newCategory.trim());newCategory=""}},
+                enabled=newCategory.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن دسته‌بندی")}
+        }
+        if(categories.isEmpty()) item { Text("هنوز دسته‌بندی سفارشی وجود ندارد.",color=RoutineMuted,modifier=Modifier.padding(12.dp)) }
+        items(categories.distinct(),key={it}) { category ->
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Text(category,fontWeight=FontWeight.Medium)
+                    TextButton(onClick={onDelete(category)}){Text("حذف",color=RoutineRed)}
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    settings:UserSettings,
+    remindersEnabled:Boolean,
+    pinEnabled:Boolean,
+    onCurrency:(String)->Unit,
+    onCalendar:(Boolean)->Unit,
+    onHideAmounts:(Boolean)->Unit,
+    onReminders:()->Unit,
+    onSetPin:()->Unit,
+    onRemovePin:()->Unit,
+    onLockNow:()->Unit
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        item { Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp)) }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("واحد پول",fontWeight=FontWeight.Bold)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        if(settings.currencyUnit=="toman") Button(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("تومان")}
+                        else OutlinedButton(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("تومان")}
+                        if(settings.currencyUnit=="rial") Button(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
+                        else OutlinedButton(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)){Text("نمایش تقویم شمسی",fontWeight=FontWeight.Medium);Text("خاموش: تقویم میلادی",fontSize=10.sp,color=RoutineMuted)}
+                        Switch(checked=settings.usePersianCalendar,onCheckedChange=onCalendar)
+                    }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)){Text("پنهان‌کردن مبلغ‌ها",fontWeight=FontWeight.Medium);Text("مبالغ به‌صورت نقطه نمایش داده می‌شوند",fontSize=10.sp,color=RoutineMuted)}
+                        Switch(checked=settings.hideAmounts,onCheckedChange=onHideAmounts)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("اعلان‌ها",fontWeight=FontWeight.Bold)
+                    Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=RoutineMuted)
+                    OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth()){Text(if(remindersEnabled)"به‌روزرسانی وضعیت اعلان‌ها" else "فعال‌سازی اعلان‌ها")}
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("قفل برنامه",fontWeight=FontWeight.Bold)
+                    Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=RoutineMuted)
+                    Button(onClick=onSetPin,modifier=Modifier.fillMaxWidth()){Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")}
+                    if(pinEnabled) OutlinedButton(onClick=onRemovePin,modifier=Modifier.fillMaxWidth()){Text("غیرفعال‌کردن PIN")}
+                    if(pinEnabled) OutlinedButton(onClick=onLockNow,modifier=Modifier.fillMaxWidth()){Text("قفل‌کردن همین حالا")}
+                    Text("PIN فراموش‌شده از داخل برنامه قابل بازیابی نیست. فایل پشتیبان رمزگذاری‌شده را نگه دار؛ برای بازیابی پس از پاک‌کردن داده‌های برنامه، رمز پشتیبان لازم است.",
+                        fontSize=10.sp,color=RoutineMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinSetupDialog(pinEnabled:Boolean,onDismiss:()->Unit,onSave:(String,String?)->Unit) {
+    var current by rememberSaveable{mutableStateOf("")}
+    var pin by rememberSaveable{mutableStateOf("")}
+    var repeat by rememberSaveable{mutableStateOf("")}
+    val normalized=MoneyFormat.normalizeDigits(pin)
+    val currentNormalized=MoneyFormat.normalizeDigits(current)
+    AlertDialog(onDismissRequest=onDismiss,title={Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(pinEnabled) OutlinedTextField(current,{current=it},label={Text("PIN فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            OutlinedTextField(pin,{pin=it},label={Text("PIN جدید (۶ تا ۱۲ رقم)")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+            OutlinedTextField(repeat,{repeat=it},label={Text("تکرار PIN جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+        }},
+        confirmButton={TextButton(onClick={onSave(normalized,if(pinEnabled)currentNormalized else null)},
+            enabled=normalized.length in 6..12&&normalized.all(Char::isDigit)&&normalized==MoneyFormat.normalizeDigits(repeat)&&
+                (!pinEnabled||(currentNormalized.length in 6..12))) {Text("ذخیره")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
+}
+
+@Composable
+fun PinUnlockDialog(onUnlock:(String)->Unit) {
+    var pin by rememberSaveable{mutableStateOf("")}
+    AlertDialog(onDismissRequest={},title={Text("قفل حساب‌خانه")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("برای مشاهدهٔ اطلاعات مالی، PIN را وارد کن.")
+            OutlinedTextField(pin,{pin=it},label={Text("PIN")},singleLine=true,
+                visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+        }},
+        confirmButton={TextButton(onClick={onUnlock(MoneyFormat.normalizeDigits(pin))},enabled=pin.isNotBlank()){Text("بازکردن قفل")}},
+        dismissButton={}
+    )
+}
+
+private fun toUtcDay(millis:Long):Long {
+    val local=Calendar.getInstance().apply{timeInMillis=millis}
+    return Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear();set(local.get(Calendar.YEAR),local.get(Calendar.MONTH),local.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+private fun toLocalDay(millis:Long):Long {
+    val utc=Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply{timeInMillis=millis}
+    return Calendar.getInstance().apply {
+        clear();set(utc.get(Calendar.YEAR),utc.get(Calendar.MONTH),utc.get(Calendar.DAY_OF_MONTH),12,0,0)
+    }.timeInMillis
+}
