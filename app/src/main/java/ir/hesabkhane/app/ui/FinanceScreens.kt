@@ -606,7 +606,8 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()-
         Triple("تراکنش‌های تکرارشونده","ثبت نوبت‌های دوره‌ای پس از تأیید","RECURRING"),
         Triple("قبض‌ها و بدهی‌ها","سررسید، تعویق و ثبت پرداخت","BILLS"),
         Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی سفارشی","CATEGORIES"),
-        Triple("تنظیمات","واحد پول، تقویم، حریم خصوصی و قفل","SETTINGS")
+        Triple("تنظیمات","واحد پول، تقویم، حریم خصوصی و قفل","SETTINGS"),
+        Triple("دستیار پیامک‌های بانکی","تشخیص پیامک، ثبت تأییدی و تطبیق موجودی","BANK_SMS")
     )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
