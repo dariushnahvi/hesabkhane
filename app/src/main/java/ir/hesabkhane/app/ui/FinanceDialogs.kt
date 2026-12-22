@@ -114,7 +114,7 @@ fun EntryDialog(
                 AccountSelector(accounts, accountId, "حساب", { accountId = it })
                 OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
                 OutlinedTextField(
-                    amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
+                    amount, { amount = it }, label = { Text("مبلغ به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
@@ -212,7 +212,7 @@ fun AccountDialog(
                     }
                 }
                 OutlinedTextField(
-                    opening, { opening = it }, label = { Text("موجودی اولیه به تومان") }, singleLine = true,
+                    opening, { opening = it }, label = { Text("موجودی اولیه به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
@@ -245,7 +245,7 @@ fun TransferDialog(
                 AccountSelector(accounts, fromId, "از حساب", { fromId = it })
                 AccountSelector(accounts, toId, "به حساب", { toId = it })
                 OutlinedTextField(
-                    amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
+                    amount, { amount = it }, label = { Text("مبلغ به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("شرح (اختیاری)") }, singleLine = true)
@@ -280,7 +280,7 @@ fun GoalDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("نام هدف") }, singleLine = true)
                 OutlinedTextField(
-                    target, { target = it }, label = { Text("مبلغ هدف به تومان") }, singleLine = true,
+                    target, { target = it }, label = { Text("مبلغ هدف به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
@@ -313,10 +313,10 @@ fun ContributionDialog(
         title = { Text("افزودن به ${goal.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("مبلغ باقی‌مانده تا هدف: ${MoneyFormat.formatToman(remaining)} تومان")
+                Text("مبلغ باقی‌مانده تا هدف: ${MoneyFormat.formatToman(remaining)} ${MoneyFormat.currencyLabel()}")
                 AccountSelector(accounts, accountId, "برداشت از حساب", { accountId = it })
                 OutlinedTextField(
-                    amount, { amount = it }, label = { Text("مبلغ به تومان") }, singleLine = true,
+                    amount, { amount = it }, label = { Text("مبلغ به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
@@ -353,10 +353,10 @@ fun WithdrawalDialog(
         title = { Text("برداشت از ${goal.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(maximumAmount)} تومان")
+                Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatToman(maximumAmount)} ${MoneyFormat.currencyLabel()}")
                 AccountSelector(accounts, destinationAccountId, "واریز به حساب", { destinationAccountId = it })
                 OutlinedTextField(
-                    amount, { amount = it }, label = { Text("مبلغ برداشت به تومان") }, singleLine = true,
+                    amount, { amount = it }, label = { Text("مبلغ برداشت به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
@@ -404,7 +404,7 @@ fun InstallmentDialog(
                 AccountSelector(accounts, accountId, "حساب پرداخت اقساط", { accountId = it })
                 OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
                 OutlinedTextField(
-                    total, { total = it }, label = { Text("مبلغ کل به تومان") }, singleLine = true,
+                    total, { total = it }, label = { Text("مبلغ کل به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(
@@ -416,7 +416,7 @@ fun InstallmentDialog(
                     Text("سررسید بعدی: ${formatEntryDate(nextDueAt)}")
                 }
                 if (initial != null) {
-                    Text("پرداخت‌شده تا امروز: ${MoneyFormat.formatToman(initial.paidAmount)} تومان در ${initial.paidPeriods} قسط")
+                    Text("پرداخت‌شده تا امروز: ${MoneyFormat.formatToman(initial.paidAmount)} ${MoneyFormat.currencyLabel()} در ${initial.paidPeriods} قسط")
                 } else {
                     Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
                 }
@@ -480,7 +480,7 @@ fun AssetDialog(
                 OutlinedTextField(kind, { kind = it }, label = { Text("نوع (طلا، خودرو، ملک...)") }, singleLine = true)
                 OutlinedTextField(quantity, { quantity = it }, label = { Text("مقدار یا تعداد") }, singleLine = true)
                 OutlinedTextField(
-                    value, { value = it }, label = { Text("ارزش تقریبی به تومان") }, singleLine = true,
+                    value, { value = it }, label = { Text("ارزش تقریبی به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("یادداشت") }, singleLine = true)
