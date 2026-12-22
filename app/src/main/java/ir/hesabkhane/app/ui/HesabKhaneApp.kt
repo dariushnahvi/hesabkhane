@@ -737,6 +737,14 @@ fun HesabKhaneApp(
         bankBalanceHistory.addAll(LocalFinanceStore.loadBankBalanceHistory(context))
     }
 
+    fun assignBankSmsAccount(record:BankSmsRecord,linkId:String) {
+        if(bankAccountLinks.none{it.id==linkId}) { message="حساب بانکی متصل معتبر نیست."; return }
+        BankSmsProcessor.updateRecord(context,record.copy(matchedBankAccountId=linkId,
+            note="حساب بانکی توسط کاربر به‌صورت دستی متصل شد."))
+        refreshBankSmsData()
+        message="پیامک به حساب بانکی انتخاب‌شده متصل شد؛ هنوز تراکنشی ثبت نشده است."
+    }
+
     fun ignoreBankSms(record:BankSmsRecord) {
         BankSmsProcessor.updateRecord(context,record.copy(status=BankSmsStatus.IGNORED,note="به درخواست کاربر نادیده گرفته شد."))
         refreshBankSmsData()
@@ -1151,7 +1159,7 @@ fun HesabKhaneApp(
                             onAddBank={name,code,patterns->addBankProfile(name,code,patterns)},
                             onAddBankLink={bankId,financeId,title,masked->addBankAccountLink(bankId,financeId,title,masked)},
                             onAddCard={linkId,last4,title->addBankCard(linkId,last4,title)},
-                            onReview={},
+                            onAssignAccount={record,linkId->assignBankSmsAccount(record,linkId)},
                             onIgnore={ignoreBankSms(it)},
                             onDelete={deleteBankSms(it)},
                             onRegister={record,unit,linkId,atmToWallet,destination->registerBankSms(record,unit,linkId,atmToWallet,destination)},
