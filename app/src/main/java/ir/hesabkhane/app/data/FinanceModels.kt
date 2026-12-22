@@ -88,8 +88,8 @@ data class BackupPreview(
         "انتقال‌ها: $transferCount","برنامه‌های اقساط: $installmentCount",
         "دارایی‌ها: $assetCount","بودجه‌ها: $budgetCount",
         "با تأیید بازیابی، داده‌های فعلی جایگزین این اطلاعات می‌شوند."
-    ).joinToString("\\n",prefix="تاریخ ساخت: "+
-        java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale("fa")).format(java.util.Date(createdAt))+"\\n")
+    ).joinToString("\n",prefix="تاریخ ساخت: "+
+        java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale("fa")).format(java.util.Date(createdAt))+"\n")
 }
 
 
