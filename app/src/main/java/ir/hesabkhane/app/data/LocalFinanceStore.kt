@@ -330,73 +330,125 @@ object LocalFinanceStore {
         val arrays=required.associateWith { key ->
             root.optJSONArray(key) ?: throw IllegalArgumentException("بخش «$key» در پشتیبان وجود ندارد.")
         }
+        fun validateIds(section:String,array:JSONArray) {
+            val seen=mutableSetOf<String>()
+            for(index in 0 until array.length()) {
+                val id=array.getJSONObject(index).optString("id")
+                require(id.isNotBlank() && seen.add(id)) { "شناسهٔ تکراری یا خالی در بخش $section وجود دارد." }
+            }
+        }
         val accounts=arrays.getValue("accounts")
         require(accounts.length()>0) { "پشتیبان باید دست‌کم یک حساب داشته باشد." }
+        validateIds("حساب‌ها",accounts)
         val accountIds=mutableSetOf<String>()
-        for(i in 0 until accounts.length()) {
-            val item=accounts.getJSONObject(i); val id=item.optString("id")
-            require(id.isNotBlank() && accountIds.add(id) && item.optString("name").isNotBlank() &&
-                item.optLong("openingBalance")>=0L) { "اطلاعات یکی از حساب‌ها نامعتبر است." }
+        for(index in 0 until accounts.length()) {
+            val item=accounts.getJSONObject(index)
+            val id=item.optString("id")
+            accountIds.add(id)
+            require(item.optString("name").isNotBlank() && item.optString("type").isNotBlank() &&
+                item.optLong("openingBalance")>=0L && item.optLong("createdAt",0L)>=0L) {
+                "اطلاعات یکی از حساب‌ها نامعتبر است."
+            }
         }
-        val entryIds=mutableSetOf<String>()
-        for(i in 0 until arrays.getValue("entries").length()) {
-            val item=arrays.getValue("entries").getJSONObject(i)
-            require(item.optString("id").isNotBlank() && entryIds.add(item.optString("id")) &&
-                item.optString("title").isNotBlank() && item.optLong("amount")>0L &&
-                accountIds.contains(item.optString("accountId","cash-default"))) { "اطلاعات یکی از تراکنش‌ها نامعتبر است." }
+        val entries=arrays.getValue("entries")
+        validateIds("تراکنش‌ها",entries)
+        for(index in 0 until entries.length()) {
+            val item=entries.getJSONObject(index)
+            require(item.optString("title").isNotBlank() && item.optString("category").isNotBlank() &&
+                item.optLong("amount")>0L && item.optLong("createdAt")>0L &&
+                accountIds.contains(item.optString("accountId","cash-default"))) {
+                "اطلاعات یکی از تراکنش‌ها نامعتبر است."
+            }
+            val planId=item.optString("installmentPlanId")
+            require(item.isNull("installmentPlanId") || planId.isBlank() ||
+                arrays.getValue("installments").let { installmentArray ->
+                    (0 until installmentArray.length()).any { installmentArray.optJSONObject(it)?.optString("id")==planId }
+                }) { "یک پرداخت به برنامهٔ اقساط ناموجود متصل است." }
         }
-        for(i in 0 until arrays.getValue("transfers").length()) {
-            val item=arrays.getValue("transfers").getJSONObject(i)
-            val from=item.optString("fromAccountId"); val to=item.optString("toAccountId")
-            require(item.optLong("amount")>0L &&
+        val transfers=arrays.getValue("transfers")
+        validateIds("انتقال‌ها",transfers)
+        for(index in 0 until transfers.length()) {
+            val item=transfers.getJSONObject(index)
+            val from=item.optString("fromAccountId")
+            val to=item.optString("toAccountId")
+            require(item.optLong("amount")>0L && item.optLong("createdAt")>0L &&
+                from.isNotBlank() && to.isNotBlank() && from!=to &&
                 (accountIds.contains(from)||from.startsWith("saving:")) &&
-                (accountIds.contains(to)||to.startsWith("saving:"))) { "اطلاعات یکی از انتقال‌ها نامعتبر است." }
+                (accountIds.contains(to)||to.startsWith("saving:"))) {
+                "اطلاعات یکی از انتقال‌ها نامعتبر است."
+            }
         }
-        for(i in 0 until arrays.getValue("installments").length()) {
-            val item=arrays.getValue("installments").getJSONObject(i)
-            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
-                item.optLong("totalAmount")>0L && item.optInt("totalPeriods")>0 &&
-                item.optLong("paidAmount",0L) in 0L..item.optLong("totalAmount") &&
+        val installments=arrays.getValue("installments")
+        validateIds("اقساط",installments)
+        for(index in 0 until installments.length()) {
+            val item=installments.getJSONObject(index)
+            val total=item.optLong("totalAmount")
+            val periods=item.optInt("totalPeriods")
+            require(item.optString("title").isNotBlank() && total>0L &&
+                item.optLong("installmentAmount")>0L && periods>0 &&
+                item.optInt("paidPeriods") in 0..periods &&
+                item.optLong("paidAmount",0L) in 0L..total &&
+                item.optLong("nextDueAt")>0L &&
                 accountIds.contains(item.optString("accountId","cash-default"))) {
                 "اطلاعات یکی از برنامه‌های اقساط نامعتبر است."
             }
         }
-        for(key in listOf("goals","assets")) for(i in 0 until arrays.getValue(key).length()) {
-            val item=arrays.getValue(key).getJSONObject(i)
-            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank()) { "اطلاعات بخش $key ناقص است." }
-            if(key=="goals") require(item.optLong("targetAmount")>0L &&
-                item.optLong("savedAmount") in 0L..item.optLong("targetAmount")) { "مبلغ یکی از هدف‌ها نامعتبر است." }
-            if(key=="assets") require(item.optLong("estimatedValue")>=0L) { "ارزش یکی از دارایی‌ها نامعتبر است." }
+        val goals=arrays.getValue("goals")
+        validateIds("هدف‌های پس‌انداز",goals)
+        for(index in 0 until goals.length()) {
+            val item=goals.getJSONObject(index)
+            require(item.optString("title").isNotBlank() && item.optLong("targetAmount")>0L &&
+                item.optLong("savedAmount") in 0L..item.optLong("targetAmount") &&
+                accountIds.contains(item.optString("accountId","cash-default"))) {
+                "اطلاعات یکی از هدف‌های پس‌انداز نامعتبر است."
+            }
+        }
+        val assets=arrays.getValue("assets")
+        validateIds("دارایی‌ها",assets)
+        for(index in 0 until assets.length()) {
+            val item=assets.getJSONObject(index)
+            require(item.optString("title").isNotBlank() && item.optString("kind").isNotBlank() &&
+                item.optString("quantity").isNotBlank() && item.optLong("estimatedValue")>=0L) {
+                "اطلاعات یکی از دارایی‌ها نامعتبر است."
+            }
         }
         val budgets=root.optJSONArray("budgets") ?: JSONArray()
-        val seen=mutableSetOf<String>()
-        for(i in 0 until budgets.length()) {
-            val item=budgets.getJSONObject(i); val category=item.optString("category").trim().lowercase()
-            require(category.isNotBlank() && item.optLong("monthlyLimit")>0L && seen.add(category)) {
+        validateIds("بودجه‌ها",budgets)
+        val seenBudgets=mutableSetOf<String>()
+        for(index in 0 until budgets.length()) {
+            val item=budgets.getJSONObject(index)
+            val category=item.optString("category").trim().lowercase()
+            require(category.isNotBlank() && item.optLong("monthlyLimit")>0L && seenBudgets.add(category)) {
                 "یکی از بودجه‌ها تکراری یا نامعتبر است."
             }
         }
         val recurring=root.optJSONArray("recurring") ?: JSONArray()
-        for(i in 0 until recurring.length()) {
-            val item=recurring.getJSONObject(i)
-            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
+        validateIds("تراکنش‌های تکرارشونده",recurring)
+        for(index in 0 until recurring.length()) {
+            val item=recurring.getJSONObject(index)
+            require(item.optString("title").isNotBlank() && item.optString("category").isNotBlank() &&
                 item.optLong("amount")>0L && item.optInt("intervalDays") in 1..365 &&
                 item.optLong("nextDueAt")>0L && accountIds.contains(item.optString("accountId","cash-default"))) {
                 "اطلاعات تراکنش تکرارشونده نامعتبر است."
             }
         }
         val bills=root.optJSONArray("bills") ?: JSONArray()
-        for(i in 0 until bills.length()) {
-            val item=bills.getJSONObject(i)
-            require(item.optString("id").isNotBlank() && item.optString("title").isNotBlank() &&
+        validateIds("یادآورهای قبض",bills)
+        for(index in 0 until bills.length()) {
+            val item=bills.getJSONObject(index)
+            require(item.optString("title").isNotBlank() && item.optString("category").isNotBlank() &&
                 item.optLong("amount")>=0L && item.optLong("dueAt")>0L &&
                 accountIds.contains(item.optString("accountId","cash-default"))) {
                 "اطلاعات یادآور قبض نامعتبر است."
             }
         }
         val categories=root.optJSONArray("customCategories") ?: JSONArray()
-        for(i in 0 until categories.length()) require(categories.optString(i).isNotBlank()) {
-            "دسته‌بندی سفارشی خالی است."
+        val categoryNames=mutableSetOf<String>()
+        for(index in 0 until categories.length()) {
+            val name=categories.optString(index).trim()
+            require(name.isNotBlank() && categoryNames.add(name.lowercase())) {
+                "دسته‌بندی سفارشی خالی یا تکراری است."
+            }
         }
         val settings=root.optJSONObject("userSettings") ?: JSONObject()
         require(settings.optString("currencyUnit","toman") in listOf("toman","rial")) {
@@ -405,11 +457,11 @@ object LocalFinanceStore {
         return BackupPreview(
             createdAt=root.optLong("createdAt",System.currentTimeMillis()),
             accountCount=accounts.length(),
-            entryCount=arrays.getValue("entries").length(),
-            goalCount=arrays.getValue("goals").length(),
-            transferCount=arrays.getValue("transfers").length(),
-            installmentCount=arrays.getValue("installments").length(),
-            assetCount=arrays.getValue("assets").length(),
+            entryCount=entries.length(),
+            goalCount=goals.length(),
+            transferCount=transfers.length(),
+            installmentCount=installments.length(),
+            assetCount=assets.length(),
             budgetCount=budgets.length(),
             recurringCount=recurring.length(),
             billCount=bills.length(),
