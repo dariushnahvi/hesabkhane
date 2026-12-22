@@ -228,7 +228,7 @@ object BankAccountMatcher {
 }
 
 object TransactionReconciliationEngine {
-    fun findInternalTransferPairs(records: List<BankSmsRecord>, links: List<BankAccountLink>,
+    fun findInternalTransferPairs(records: List<BankSmsRecord>, links: List<BankAccountLink>, cards: List<BankCard>,
                                   windowMillis: Long = 24L * 60L * 60L * 1000L): List<BankSmsTransferPair> {
         val pending = records.filter { it.status == BankSmsStatus.PENDING &&
             it.kind in setOf(BankSmsKind.TRANSFER_OUT, BankSmsKind.TRANSFER_IN) && it.amount != null }
