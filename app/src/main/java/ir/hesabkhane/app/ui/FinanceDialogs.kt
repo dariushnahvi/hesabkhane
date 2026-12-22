@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.FinanceAccount
+import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.MoneyFormat
@@ -180,12 +181,7 @@ private fun utcDateToLocalMillis(timestamp: Long): Long {
     }.timeInMillis
 }
 
-private fun formatEntryDate(timestamp: Long): String = runCatching {
-    val persianLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
-    val formatter = android.icu.text.SimpleDateFormat("d MMMM yyyy", persianLocale)
-    formatter.calendar = android.icu.util.Calendar.getInstance(persianLocale)
-    formatter.format(Date(timestamp))
-}.getOrDefault("")
+private fun formatEntryDate(timestamp: Long): String = DateDisplay.format(timestamp)
 
 @Composable
 fun AccountDialog(
@@ -269,13 +265,17 @@ fun TransferDialog(
 }
 
 @Composable
-fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var target by rememberSaveable { mutableStateOf("") }
+fun GoalDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, Long) -> Unit,
+    initial: SavingGoal? = null
+) {
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var target by rememberSaveable(initial?.id) { mutableStateOf(initial?.targetAmount?.toString().orEmpty()) }
     val parsed = MoneyFormat.parseToman(target)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ساخت هدف پس‌انداز") },
+        title = { Text(if(initial==null) "ساخت هدف پس‌انداز" else "ویرایش هدف پس‌انداز") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("نام هدف") }, singleLine = true)
@@ -287,9 +287,9 @@ fun GoalDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
         },
         confirmButton = {
             TextButton(
-                onClick = { if (title.isNotBlank() && parsed != null && parsed > 0L) onSave(title.trim(), parsed) },
-                enabled = title.isNotBlank() && parsed != null && parsed > 0L
-            ) { Text("ایجاد هدف") }
+                onClick = { if (title.isNotBlank() && parsed != null && parsed > 0L && parsed >= (initial?.savedAmount ?: 0L)) onSave(title.trim(), parsed) },
+                enabled = title.isNotBlank() && parsed != null && parsed > 0L && parsed >= (initial?.savedAmount ?: 0L)
+            ) { Text(if(initial==null) "ایجاد هدف" else "ذخیره تغییرات") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -460,16 +460,20 @@ fun InstallmentDialog(
 }
 
 @Composable
-fun AssetDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long, String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf("سایر") }
-    var quantity by rememberSaveable { mutableStateOf("۱") }
-    var value by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
+fun AssetDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Long, String) -> Unit,
+    initial: AssetItem? = null
+) {
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var kind by rememberSaveable(initial?.id) { mutableStateOf(initial?.kind ?: "سایر") }
+    var quantity by rememberSaveable(initial?.id) { mutableStateOf(initial?.quantity ?: "۱") }
+    var value by rememberSaveable(initial?.id) { mutableStateOf(initial?.estimatedValue?.toString().orEmpty()) }
+    var note by rememberSaveable(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
     val parsed = MoneyFormat.parseToman(value)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ثبت دارایی") },
+        title = { Text(if(initial==null) "ثبت دارایی" else "ویرایش دارایی") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("نام دارایی") }, singleLine = true)
@@ -490,7 +494,7 @@ fun AssetDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long, St
                     }
                 },
                 enabled = title.isNotBlank() && parsed != null && parsed >= 0L
-            ) { Text("ثبت دارایی") }
+            ) { Text(if(initial==null) "ثبت دارایی" else "ذخیره تغییرات") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
