@@ -741,6 +741,33 @@ fun HesabKhaneApp(
         message=if(bankCards[index].active) "کارت دوباره فعال شد." else "کارت غیرفعال شد."
     }
 
+    fun editBankCard(card:BankCard,linkId:String,last4:String,title:String) {
+        if(bankAccountLinks.none{it.id==linkId} || !last4.matches(Regex("[0-9]{4}")) || title.isBlank()) {
+            message="اطلاعات کارت معتبر نیست؛ فقط چهار رقم آخر لازم است."
+            return
+        }
+        if(bankCards.any{it.id!=card.id&&it.bankAccountId==linkId&&it.lastFourDigits==last4&&it.active}) {
+            message="کارت دیگری با همین چهار رقم به این حساب متصل است."
+            return
+        }
+        val index=bankCards.indexOfFirst{it.id==card.id}
+        if(index<0) { message="کارت پیدا نشد."; return }
+        bankCards[index]=card.copy(
+            bankAccountId=linkId,lastFourDigits=last4,
+            maskedCardNumber="•••• •••• •••• $last4",cardTitle=title
+        )
+        LocalFinanceStore.saveBankCards(context,bankCards)
+        message="مشخصات کارت ویرایش شد."
+    }
+
+    fun toggleBankCard(card:BankCard) {
+        val index=bankCards.indexOfFirst{it.id==card.id}
+        if(index<0) { message="کارت پیدا نشد."; return }
+        bankCards[index]=card.copy(active=!card.active)
+        LocalFinanceStore.saveBankCards(context,bankCards)
+        message=if(bankCards[index].active) "کارت دوباره فعال شد." else "کارت غیرفعال شد."
+    }
+
     fun addBankCard(linkId:String,last4:String,title:String) {
         if(bankAccountLinks.none{it.id==linkId} || !last4.matches(Regex("[0-9]{4}")) || title.isBlank()) {
             message="اطلاعات کارت معتبر نیست؛ فقط چهار رقم آخر لازم است."
