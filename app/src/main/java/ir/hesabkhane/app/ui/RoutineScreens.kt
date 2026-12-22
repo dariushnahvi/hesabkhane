@@ -337,11 +337,12 @@ fun PinSetupDialog(pinEnabled:Boolean,onDismiss:()->Unit,onSave:(String,String?)
 }
 
 @Composable
-fun PinUnlockDialog(onUnlock:(String)->Unit) {
+fun PinUnlockDialog(error:String?=null,onUnlock:(String)->Unit) {
     var pin by rememberSaveable{mutableStateOf("")}
     AlertDialog(onDismissRequest={},title={Text("قفل حساب‌خانه")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("برای مشاهدهٔ اطلاعات مالی، PIN را وارد کن.")
+            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
             OutlinedTextField(pin,{pin=it},label={Text("PIN")},singleLine=true,
                 visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
         }},
@@ -361,4 +362,15 @@ private fun toLocalDay(millis:Long):Long {
     return Calendar.getInstance().apply {
         clear();set(utc.get(Calendar.YEAR),utc.get(Calendar.MONTH),utc.get(Calendar.DAY_OF_MONTH),12,0,0)
     }.timeInMillis
+}
+
+
+@Composable
+fun PinVerifyDialog(onDismiss:()->Unit,onVerify:(String)->Unit) {
+    var pin by rememberSaveable{mutableStateOf("")}
+    AlertDialog(onDismissRequest=onDismiss,title={Text("تأیید PIN فعلی")},
+        text={OutlinedTextField(pin,{pin=it},label={Text("PIN فعلی")},singleLine=true,
+            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))},
+        confirmButton={TextButton(onClick={onVerify(MoneyFormat.normalizeDigits(pin))},enabled=pin.isNotBlank()){Text("تأیید")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
