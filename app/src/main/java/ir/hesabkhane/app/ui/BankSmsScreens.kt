@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -77,6 +78,14 @@ fun BankSmsAssistantScreen(
     var showBankDialog by rememberSaveable { mutableStateOf(false) }
     var showLinkDialog by rememberSaveable { mutableStateOf(false) }
     var showCardDialog by rememberSaveable { mutableStateOf(false) }
+    var statusFilter by rememberSaveable { mutableStateOf("ALL") }
+    val visibleRecords=when(statusFilter) {
+        "PENDING" -> records.filter{it.status==BankSmsStatus.PENDING}
+        "REGISTERED" -> records.filter{it.status==BankSmsStatus.REGISTERED}
+        "IGNORED" -> records.filter{it.status==BankSmsStatus.IGNORED}
+        "SUSPICIOUS" -> records.filter{it.status==BankSmsStatus.SUSPICIOUS}
+        else -> records
+    }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val registered=records.count { it.status==BankSmsStatus.REGISTERED }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
@@ -191,13 +200,32 @@ fun BankSmsAssistantScreen(
             }
         }
         item { Text("فهرست پیامک‌ها",fontWeight=FontWeight.Bold,color=SmsInk) }
-        if(records.isEmpty()) item {
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    "ALL" to "همه",
+                    "PENDING" to "در انتظار",
+                    "REGISTERED" to "ثبت‌شده",
+                    "IGNORED" to "نادیده",
+                    "SUSPICIOUS" to "مشکوک"
+                ).forEach { (key,label) ->
+                    FilterChip(
+                        selected=statusFilter==key,
+                        onClick={statusFilter=key},
+                        label={Text(label,fontSize=9.sp)}
+                    )
+                }
+            }
+        }
+        if(visibleRecords.isEmpty()) item {
             Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
-                Text("هنوز پیامکی وارد نشده است. یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار.",
+                Text(if(records.isEmpty())
+                    "هنوز پیامکی وارد نشده است. یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار."
+                    else "در این دسته پیامکی وجود ندارد.",
                     modifier=Modifier.padding(16.dp),fontSize=12.sp,color=SmsMuted)
             }
         }
-        items(records,key={it.id}) { record ->
+        items(visibleRecords,key={it.id}) { record ->
             BankSmsRecordCard(record,
                 onReview={selectedRecord=record},
                 onIgnore={onIgnore(record)},
