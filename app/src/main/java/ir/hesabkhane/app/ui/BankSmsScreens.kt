@@ -68,7 +68,8 @@ fun BankSmsAssistantScreen(
     readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean,
     onScanInbox:()->Unit, onRequestSmsPermissions:()->Unit,
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
-    onAddCard:(String,String,String)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
+    onAddCard:(String,String,String)->Unit, onEditCard:(BankCard,String,String,String)->Unit,
+    onToggleCard:(BankCard)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
     onIgnore:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
     onRegister:(BankSmsRecord,BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsRecord,BankSmsUnit,String)->Unit,
@@ -78,6 +79,7 @@ fun BankSmsAssistantScreen(
     var showBankDialog by rememberSaveable { mutableStateOf(false) }
     var showLinkDialog by rememberSaveable { mutableStateOf(false) }
     var showCardDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<BankCard?>(null) }
     var statusFilter by rememberSaveable { mutableStateOf("ALL") }
     val visibleRecords=when(statusFilter) {
         "PENDING" -> records.filter{it.status==BankSmsStatus.PENDING}
@@ -142,10 +144,23 @@ fun BankSmsAssistantScreen(
                         Button(onClick={showBankDialog=true},modifier=Modifier.weight(1f)){Text("افزودن بانک")}
                         OutlinedButton(onClick={showLinkDialog=true},modifier=Modifier.weight(1f)){Text("اتصال حساب")}
                     }
-                    OutlinedButton(onClick={ { showCardDialog=true } },modifier=Modifier.fillMaxWidth(),
+                    OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
                         enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
                     Text("بانک‌ها: " + banks.size + " · حساب‌های متصل: " + bankLinks.size + " · کارت‌ها: " + cards.size,
                         color=SmsMuted,fontSize=10.sp)
+                    cards.forEach { card ->
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                Text(card.cardTitle + " · " + card.maskedCardNumber,fontSize=11.sp,fontWeight=FontWeight.Medium)
+                                Text((bankLinks.firstOrNull{it.id==card.bankAccountId}?.accountTitle ?: "حساب نامشخص") +
+                                    if(card.active) " · فعال" else " · غیرفعال",
+                                    fontSize=9.sp,color=SmsMuted)
+                            }
+                            TextButton(onClick={editingCard=card;showCardDialog=true}){Text("ویرایش",fontSize=10.sp)}
+                            TextButton(onClick={onToggleCard(card)}){Text(if(card.active)"غیرفعال" else "فعال",fontSize=10.sp)}
+                        }
+                    }
                 }
             }
         }
@@ -238,8 +253,13 @@ fun BankSmsAssistantScreen(
         onSave={name,code,patterns->onAddBank(name,code,patterns);showBankDialog=false})
     if(showLinkDialog) BankAccountLinkDialog(banks,financeAccounts,bankLinks,onDismiss={showLinkDialog=false},
         onSave={bankId,financeId,title,masked->onAddBankLink(bankId,financeId,title,masked);showLinkDialog=false})
-    if(showCardDialog) BankCardDialog(bankLinks,onDismiss={showCardDialog=false},
-        onSave={linkId,last4,title->onAddCard(linkId,last4,title);showCardDialog=false})
+    if(showCardDialog) BankCardDialog(links=bankLinks,initial=editingCard,onDismiss={showCardDialog=false;editingCard=null},
+        onSave={linkId,last4,title->
+            if(editingCard==null) onAddCard(linkId,last4,title)
+            else onEditCard(editingCard!!,linkId,last4,title)
+            showCardDialog=false
+            editingCard=null
+        })
     selectedRecord?.let { record ->
         BankSmsReviewDialog(
             record=record,links=bankLinks,financeAccounts=financeAccounts,
@@ -386,19 +406,25 @@ private fun BankAccountLinkDialog(
 }
 
 @Composable
-private fun BankCardDialog(links:List<BankAccountLink>,onDismiss:()->Unit,onSave:(String,String,String)->Unit) {
-    var linkId by rememberSaveable { mutableStateOf(links.firstOrNull()?.id.orEmpty()) }
-    var last4 by rememberSaveable { mutableStateOf("") }
-    var title by rememberSaveable { mutableStateOf("") }
+private fun BankCardDialog(
+    links:List<BankAccountLink>,
+    initial:BankCard?,
+    onDismiss:()->Unit,
+    onSave:(String,String,String)->Unit
+) {
+    var linkId by rememberSaveable(initial?.id) { mutableStateOf(initial?.bankAccountId ?: links.firstOrNull()?.id.orEmpty()) }
+    var last4 by rememberSaveable(initial?.id) { mutableStateOf(initial?.lastFourDigits.orEmpty()) }
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.cardTitle.orEmpty()) }
     var expanded by remember { mutableStateOf(false) }
     val link=links.firstOrNull{it.id==linkId}
-    AlertDialog(onDismissRequest=onDismiss,title={Text("افزودن کارت")},text={
+    AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"افزودن کارت" else "ویرایش کارت")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(link?.accountTitle ?: "انتخاب حساب بانکی")}
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 links.forEach { DropdownMenuItem(text={Text(it.accountTitle)},onClick={linkId=it.id;expanded=false}) }
             }
-            OutlinedTextField(last4,{last4=ir.hesabkhane.app.data.BankSmsParser.normalize(it).filter(Char::isDigit).take(4)},label={Text("چهار رقم آخر کارت")},singleLine=true,
+            OutlinedTextField(last4,{last4=ir.hesabkhane.app.data.BankSmsParser.normalize(it).filter(Char::isDigit).take(4)},
+                label={Text("چهار رقم آخر کارت")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(title,{title=it},label={Text("عنوان کارت")},singleLine=true)
             Text("شمارهٔ کامل کارت ذخیره نمی‌شود.",color=SmsMuted,fontSize=10.sp)
