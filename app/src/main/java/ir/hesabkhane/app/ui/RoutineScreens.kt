@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -269,15 +270,21 @@ fun SettingsScreen(
     onRemovePin:()->Unit,
     onLockNow:()->Unit
 ) {
+    val uriHandler=LocalUriHandler.current
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        item { Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp)) }
+        item {
+            Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
+                Text("حساب‌خانه · نسخهٔ ۱٫۰٫۰",fontSize=11.sp,color=RoutineMuted)
+            }
+        }
         item {
             Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         if(settings.currencyUnit=="toman") Button(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("${MoneyFormat.currencyLabel()}")}
-                        else OutlinedButton(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("${MoneyFormat.currencyLabel()}")}
+                        else OutlinedButton(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("تومان")}
                         if(settings.currencyUnit=="rial") Button(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
                         else OutlinedButton(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
                     }
@@ -304,6 +311,19 @@ fun SettingsScreen(
         item {
             Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("حریم خصوصی",fontWeight=FontWeight.Bold)
+                    Text("اطلاعات مالی روی همین دستگاه ذخیره می‌شوند. همگام‌سازی ابری فعال نیست؛ فایل CSV رمزگذاری نمی‌شود.",
+                        fontSize=11.sp,color=RoutineMuted)
+                    OutlinedButton(
+                        onClick={uriHandler.openUri("https://github.com/dariushnahvi/hesabkhane/blob/main/PRIVACY_POLICY.md")},
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("مشاهدهٔ سیاست حریم خصوصی")}
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("قفل برنامه",fontWeight=FontWeight.Bold)
                     Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=RoutineMuted)
                     Button(onClick=onSetPin,modifier=Modifier.fillMaxWidth()){Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")}
@@ -318,7 +338,7 @@ fun SettingsScreen(
 }
 
 @Composable
-fun PinSetupDialog(pinEnabled:Boolean,onDismiss:()->Unit,onSave:(String,String?)->Unit) {
+fun PinSetupDialog(pinEnabled:Boolean,error:String?=null,onDismiss:()->Unit,onSave:(String,String?)->Unit) {
     var current by rememberSaveable{mutableStateOf("")}
     var pin by rememberSaveable{mutableStateOf("")}
     var repeat by rememberSaveable{mutableStateOf("")}
@@ -326,6 +346,7 @@ fun PinSetupDialog(pinEnabled:Boolean,onDismiss:()->Unit,onSave:(String,String?)
     val currentNormalized=MoneyFormat.normalizeDigits(current)
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
             if(pinEnabled) OutlinedTextField(current,{current=it},label={Text("PIN فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(pin,{pin=it},label={Text("PIN جدید (۶ تا ۱۲ رقم)")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(repeat,{repeat=it},label={Text("تکرار PIN جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
@@ -366,11 +387,14 @@ private fun toLocalDay(millis:Long):Long {
 
 
 @Composable
-fun PinVerifyDialog(onDismiss:()->Unit,onVerify:(String)->Unit) {
+fun PinVerifyDialog(error:String?=null,onDismiss:()->Unit,onVerify:(String)->Unit) {
     var pin by rememberSaveable{mutableStateOf("")}
     AlertDialog(onDismissRequest=onDismiss,title={Text("تأیید PIN فعلی")},
-        text={OutlinedTextField(pin,{pin=it},label={Text("PIN فعلی")},singleLine=true,
-            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
+            OutlinedTextField(pin,{pin=it},label={Text("PIN فعلی")},singleLine=true,
+                visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+        }},
         confirmButton={TextButton(onClick={onVerify(MoneyFormat.normalizeDigits(pin))},enabled=pin.isNotBlank()){Text("تأیید")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
