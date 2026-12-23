@@ -8,7 +8,7 @@ import java.util.TimeZone
 object BankSmsClassifier {
     private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تایید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
     private val financialAuthCode = Regex(
-        "(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}(?:رمز|کد)\\s*[:：]?\\s*[0-9]{4,8}",
+        "(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}رمز\\s*[:：]?\\s*[0-9]{4,8}",
         RegexOption.IGNORE_CASE
     )
     private val loginCode = Regex(
@@ -209,7 +209,7 @@ object BankSmsParser {
         """(?s)^\s*[0-9][0-9.]{6,}\s*\n\s*([+-])\s*([0-9][0-9,٬٫.]*)\s*\n\s*[0-9]{1,2}/[0-9]{1,2}[_ ](?:[0-9]{1,2}):[0-9]{2}\s*\n\s*مانده\s*[:：]\s*([0-9][0-9,٬٫.]*)\s*$"""
     )
     private val statementAmountPattern = Regex(
-        """(?m)^\s*(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز)\s*[:：=]\s*([0-9][0-9,٬٫.]*)\s*([+-])?\s*$"""
+        """(?:^|\s)(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز)\s*[:：=]\s*([0-9][0-9,٬٫.]*)\s*([+-])?"""
     )
     private val promotionalPattern = Regex(
         """(لغو\s*[:：]?\s*11|کد\s*تخفیف|تخفیف.{0,30}خرید|قرعه.?کشی|پیشنهاد ویژه|اعتبار بانکی.{0,40}خرید|برای خرید.{0,40}تخفیف)""",
@@ -243,7 +243,7 @@ object BankSmsParser {
         }
     }
 
-    private fun keepInAssistant(
+    private fun shouldKeepInAssistant(
         sender: String,
         text: String,
         profile: BankProfile?,
@@ -307,9 +307,10 @@ object BankSmsParser {
             accountStatement != null -> parseNumber(accountStatement.groupValues[2])
             else -> amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
         }
+        val explicitUnit = amountMatch?.groupValues?.getOrNull(2).orEmpty()
         val unit = when {
             blueDebit != null -> parseUnit(blueDebit.groupValues[2])
-            amountMatch?.groupValues?.getOrNull(2).isNullOrBlank().not() -> parseUnit(amountMatch?.groupValues?.getOrNull(2))
+            explicitUnit.isNotBlank() -> parseUnit(explicitUnit)
             else -> inferUnit(text)
         }
         val reported = balancePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
@@ -355,7 +356,7 @@ object BankSmsParser {
                 else -> ""
             }
         )
-        val keepInAssistant = keepInAssistant(
+        val keepInAssistant = shouldKeepInAssistant(
             sender, text, profile, kind, amount, reported, available, blocked
         )
         return BankSmsParseResult(item, status != BankSmsStatus.IGNORED, safe, keepInAssistant)
