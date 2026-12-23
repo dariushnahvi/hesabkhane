@@ -138,6 +138,14 @@ object BankPatternRegistry {
             firstLine.equals("بانک " + BankSmsParser.normalize(term).trim(), ignoreCase = true)
     }
 
+    private fun firstLineContainsTerm(body: String, term: String): Boolean {
+        val firstLine = BankSmsParser.normalize(body).lineSequence()
+            .map { it.trim().trim('*', ' ', '\\t', '-', '_', ':', '：') }
+            .firstOrNull { it.isNotBlank() }
+            ?: return false
+        return containsWholeTerm(firstLine, term)
+    }
+
     fun detect(sender: String, body: String, profiles: List<BankProfile>): BankProfile? {
         val normalizedSender = BankSmsParser.normalize(sender).lowercase(Locale.ROOT)
         val normalizedBody = BankSmsParser.normalize(body).lowercase(Locale.ROOT)
@@ -158,13 +166,12 @@ object BankPatternRegistry {
             val namedSenderMatch = aliasesForBank.any { containsWholeTerm(normalizedSender, it) } ||
                 containsWholeTerm(normalizedSender, profile.bankName)
 
-            val fullBodyNameMatch = containsWholeTerm(normalizedBody, profile.bankName)
+            val fullBodyNameMatch = firstLineMatches(normalizedBody, profile.bankName)
             val bodyAliasMatch = aliasesForBank.any { alias ->
-                val isPersianShortAlias = alias.any { it in '\u0600'..'\u06FF' } && alias.length <= 4
-                if (isPersianShortAlias) firstLineMatches(normalizedBody, alias)
-                else containsWholeTerm(normalizedBody, alias)
+                firstLineContainsTerm(normalizedBody, alias)
             }
-            val shortNameBodyMatch = shortName.length >= 3 && firstLineMatches(normalizedBody, shortName)
+            val shortNameBodyMatch = shortName.length >= 3 &&
+                firstLineMatches(normalizedBody, shortName)
 
             codeMatch || configuredSenderMatch || namedSenderMatch ||
                 fullBodyNameMatch || bodyAliasMatch || shortNameBodyMatch
