@@ -1,4 +1,4 @@
-HesabKhane 1.2.0 (versionCode 13)
+HesabKhane 1.3.0 (versionCode 14)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Compile SDK / Target SDK: 36
@@ -8,6 +8,26 @@ Android Gradle Plugin: 9.4.1
 Gradle: 9.6.0
 Compose BOM: 2026.04.01
 
+Family space and authentication:
+- Local household-space display name is saved inside encrypted local settings.
+- Household label does not create separate member identities, per-member data partitions, accounts or cloud sync.
+- Optional native fingerprint unlock is available on Android 9+ when hardware/enrollment are present.
+- PIN remains mandatory as fallback whenever fingerprint unlock is enabled.
+- Android handles fingerprint matching; app stores only the user's opt-in setting.
+
+Smart categorization and analysis:
+- Category hints use a local Persian/English keyword dictionary; user can accept/change the suggestion before saving.
+- Transaction title and amount remain on device for categorization and insights.
+- 30-day local analysis: income/expense difference, comparison to previous 30 days, top spending category and repeated expense titles.
+- Analysis is descriptive, not financial advice or a guarantee of prediction.
+
+Capital and market:
+- Market quote source: NerkhAra latest JSON endpoint.
+- Estimated market value supports 18k gold (quantity in grams), US dollars (quantity in USD) and Emami coin (quantity in pieces).
+- Other assets retain their manually entered estimated value; unavailable quotes fall back to manual value.
+- Experimental USD/gold pressure score: simple mean of 24-hour percentage changes mapped to 0..100. Not an official macroeconomic index, does not include household inflation/income/costs, and is not trading advice.
+- Source timestamps/stale status continue to be shown.
+
 Bank SMS assistant:
 - Share text/plain entry point from Android messaging apps; works without READ_SMS.
 - Optional READ_SMS inbox scan and RECEIVE_SMS live receiver after clear consent.
@@ -16,7 +36,7 @@ Bank SMS assistant:
 - Generic classifier/parser for Persian, Arabic and English digits, Toman/Rial and transaction/balance separation.
 - Bank names/aliases expanded to 36 banks and financial services; generic Persian parser remains in use and exact bank-specific SMS templates are not claimed verified without real samples.
 - Separate bank, bank account link and bank card models; card edit and activate/deactivate support.
-- SHA-256 message fingerprint prevents duplicate import.
+- SHA-256 message fingerprint prevents duplicate import; normalized fingerprints and serialized import reduce false duplicates/race conditions.
 - Explicit user confirmation before transaction entry.
 - Internal transfer suggestion requires unique reciprocal match; one internal AccountTransfer is created after approval.
 - ATM withdrawal can be entered as cash expense or transferred into a cash/wallet account.
@@ -25,28 +45,23 @@ Bank SMS assistant:
 - Older bank balance messages cannot overwrite newer snapshot; history is saved.
 - Reconciliation adjustments are explicit ledger events.
 - SMS records, bank mappings, cards and balance history are stored in encrypted local storage and backup v4; restore supports backup versions 1-3.
-- SMS list supports expandable saved text, sender/body/reference search, bank/type/status and amount filters.
-- Home screen includes SMS assistant shortcut and pending count.
-
-Money display and visual design:
-- Persian number-to-words formatter used across financial screens; respects configured Rial/Toman unit and hidden-amount setting.
-- Home balance hero redesigned with navy/blue gradient, net cash-flow bars for the latest seven days, and bank assistant card.
-- System light/dark color schemes and compact content-size transitions added.
-
-Existing financial features:
-- Multiple accounts, transactions, savings, installments, assets, budgets, reports, recurring entries, bill reminders, settings, PIN, local AES-GCM storage and encrypted .hkb backup.
 
 Permissions and distribution:
 - READ_SMS and RECEIVE_SMS are declared but optional at runtime. Direct SMS functions may require Google Play restricted-permission declaration/review. Share remains available without those permissions.
+- USE_BIOMETRIC and USE_FINGERPRINT are declared for optional Android system fingerprint prompt.
 - App does not request the default SMS role.
 
 Build workflow:
 - Debug APK built with clean assembleDebug.
 - APK existence and artifact upload are checked.
-- Automated tests intentionally not run.
+- Automated tests intentionally not run as requested.
 - Signed Release APK/AAB requires the four release secrets; keystore is not committed.
 
 Known limitations:
+- Fingerprint unlock uses the native Android 9+ prompt; Android 8.1 and lower continue with PIN only.
+- Family-space name is a local profile label, not separate multi-user login.
+- Keyword categorization is heuristic and may need manual correction.
+- Market values are estimates; only the declared gold/USD/coin asset types are recalculated.
 - Bank-specific message templates require real, redacted samples and validation. Generic alias/parser is not verified for all formats.
 - No automated tests or real-device validation are claimed.
 - Release signature and Play Console SMS declaration/approval remain publisher tasks.
