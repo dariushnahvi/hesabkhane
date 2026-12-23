@@ -301,7 +301,8 @@ object LocalFinanceStore {
         return UserSettings(
             currencyUnit=item.optString("currencyUnit","toman"),
             usePersianCalendar=item.optBoolean("usePersianCalendar",true),
-            hideAmounts=item.optBoolean("hideAmounts",false)
+            hideAmounts=item.optBoolean("hideAmounts",false),
+            familyName=item.optString("familyName","خانوادهٔ ما").trim().ifBlank { "خانوادهٔ ما" }.take(48)
         )
     }
 
@@ -310,6 +311,7 @@ object LocalFinanceStore {
             put("currencyUnit",settings.currencyUnit)
             put("usePersianCalendar",settings.usePersianCalendar)
             put("hideAmounts",settings.hideAmounts)
+            put("familyName",settings.familyName.trim().ifBlank { "خانوادهٔ ما" }.take(48))
         }
         writeValue(context,"userSettings",item.toString())
     }
