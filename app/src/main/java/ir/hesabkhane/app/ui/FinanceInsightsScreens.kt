@@ -40,7 +40,7 @@ fun CapitalMarketScreen(
     onManageAssets: () -> Unit
 ) {
     val estimates = assets.map { asset -> asset to estimateAssetValue(asset, rates) }
-    val total = estimates.sumOf { it.second.valueToman ?: 0L }
+    val total = estimates.sumOf { (it.second.valueToman ?: it.first.estimatedValue).coerceAtLeast(0L) }
     val rateById = rates.associateBy { it.id }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
