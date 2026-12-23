@@ -266,15 +266,15 @@ object BankSmsParser {
             "حساب:", "کارت مبدا", "کارت مبدأ", "مبلغ:"
         ).any { text.contains(it, ignoreCase = true) }
 
-        val validFinancialKind = kind in setOf(
-            BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
-            BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL,
-            BankSmsKind.BANK_FEE, BankSmsKind.REFUND, BankSmsKind.REVERSAL,
-            BankSmsKind.BALANCE, BankSmsKind.FAILED
-        )
+        val reminderOnly = (text.contains("تسهیلات") || text.contains("وام گیرنده")) &&
+            (text.contains("سررسید") || text.contains("معوق") || text.contains("اقدام نمایید")) &&
+            !listOf("از حساب شما کسر", "با موفقیت پرداخت", "پرداخت شد").any(text::contains)
+        if (reminderOnly) return false
 
-        if (profile != null) return validFinancialKind
-        return strongTransactionShape && validFinancialKind
+        val failedWithContext = kind == BankSmsKind.FAILED &&
+            (text.contains("تراکنش") || text.contains("خرید") || text.contains("برداشت"))
+        if (profile != null) return hasValue || failedWithContext
+        return hasValue && strongTransactionShape
     }
 
     fun parse(sender: String, rawText: String, receivedAt: Long = System.currentTimeMillis(),
