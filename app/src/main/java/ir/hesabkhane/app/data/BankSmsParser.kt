@@ -113,7 +113,7 @@ object SmsDeduplicationEngine {
         val normalizedSender = BankSmsParser.normalize(sender).lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ").trim()
         val normalizedReference = reference?.let {
-            BankSmsParser.normalize(it).lowercase(Locale.ROOT).filterNot(Char::isWhitespace)
+            BankSmsParser.normalize(it).lowercase(Locale.ROOT).filterNot { ch -> ch.isWhitespace() }
         }
         val compactBody = BankSmsParser.normalize(normalizedText)
             .replace(Regex("\\s+"), " ").trim()
