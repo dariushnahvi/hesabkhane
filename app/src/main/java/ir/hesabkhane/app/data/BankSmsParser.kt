@@ -110,10 +110,17 @@ object BankPatternRegistry {
 
 object SmsDeduplicationEngine {
     fun fingerprint(sender: String, normalizedText: String, reference: String?, bankId: String?): String {
-        val basis = if (!reference.isNullOrBlank()) {
-            (bankId ?: "") + "|" + sender.trim().lowercase(Locale.ROOT) + "|" + reference.trim().lowercase(Locale.ROOT)
+        val normalizedSender = BankSmsParser.normalize(sender).lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        val normalizedReference = reference?.let {
+            BankSmsParser.normalize(it).lowercase(Locale.ROOT).filterNot(Char::isWhitespace)
+        }
+        val compactBody = BankSmsParser.normalize(normalizedText)
+            .replace(Regex("\\s+"), " ").trim()
+        val basis = if (!normalizedReference.isNullOrBlank()) {
+            (bankId ?: "") + "|" + normalizedSender + "|" + normalizedReference
         } else {
-            sender.trim().lowercase(Locale.ROOT) + "|" + normalizedText.replace(Regex("\\s+"), " ").trim()
+            normalizedSender + "|" + compactBody
         }
         return MessageDigest.getInstance("SHA-256").digest(basis.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
