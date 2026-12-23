@@ -40,6 +40,7 @@ import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
+import ir.hesabkhane.app.data.SmartFinanceEngine
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -96,6 +97,7 @@ fun EntryDialog(
     }
     var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
+    val suggestedCategory = SmartFinanceEngine.suggestCategory(title,isIncome)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "ثبت تراکنش جدید" else "ویرایش تراکنش") },
@@ -124,6 +126,11 @@ fun EntryDialog(
                     Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
+                if (category.isBlank() && suggestedCategory != null) {
+                    TextButton(onClick = { category = suggestedCategory }) {
+                        Text("پیشنهاد هوشمند: " + suggestedCategory, fontSize = 11.sp)
+                    }
+                }
                 categories.distinct().take(6).chunked(3).forEach { group ->
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         group.forEach { option ->
@@ -143,7 +150,7 @@ fun EntryDialog(
                                 title = title.trim(),
                                 amount = parsed,
                                 isIncome = isIncome,
-                                category = category.trim().ifBlank { "متفرقه" },
+                                category = category.trim().ifBlank { suggestedCategory ?: "متفرقه" },
                                 createdAt = transactionDate,
                                 accountId = accountId,
                                 installmentPlanId = initial?.installmentPlanId

@@ -1,5 +1,6 @@
 package ir.hesabkhane.app.ui
 
+import android.app.Activity
 import android.content.Context
 
 import android.Manifest
@@ -62,6 +63,7 @@ import ir.hesabkhane.app.data.UserSettings
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.PinSecurity
+import ir.hesabkhane.app.data.FingerprintAuthenticator
 import ir.hesabkhane.app.data.BackupPreview
 import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.BackupCrypto
@@ -103,7 +105,9 @@ private enum class Screen(val title: String, val mark: String) {
     BILLS("قبض‌ها", "▣"),
     CATEGORIES("دسته‌بندی‌ها", "☷"),
     SETTINGS("تنظیمات", "⚙"),
-    BANK_SMS("پیامک بانکی", "▤")
+    BANK_SMS("پیامک بانکی", "▤"),
+    CAPITAL("سرمایه", "◈"),
+    INSIGHTS("تحلیل هوشمند", "✦")
 }
 
 @Composable
@@ -160,6 +164,7 @@ fun HesabKhaneApp(
     var showSmsPermissionDisclosure by rememberSaveable { mutableStateOf(false) }
     var pendingBankAdjustment by remember { mutableStateOf<Pair<BankAccountLink,Long>?>(null) }
     var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
+    var biometricEnabled by remember { mutableStateOf(PinSecurity.isBiometricEnabled(context)) }
     var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var hasEntered by rememberSaveable { mutableStateOf(false) }
     var pinError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1056,7 +1061,8 @@ fun HesabKhaneApp(
     }
 
     LaunchedEffect(currentScreen) {
-        if (currentScreen == Screen.MARKET.name && marketRates.isEmpty() && !marketLoading) refreshRates()
+        if (currentScreen in setOf(Screen.MARKET.name,Screen.CAPITAL.name,Screen.INSIGHTS.name) &&
+            marketRates.isEmpty() && !marketLoading) refreshRates()
         if (currentScreen == Screen.BANK_SMS.name) refreshBankSmsData()
     }
 
@@ -1093,7 +1099,7 @@ fun HesabKhaneApp(
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -1219,7 +1225,25 @@ fun HesabKhaneApp(
                             onReminders={requestReminders()},
                             onSetPin={pinSetupError=null;showPinSetupDialog=true},
                             onRemovePin={pinRemoveError=null;showPinRemoveDialog=true},
-                            onLockNow={isLocked=pinConfigured}
+                            onLockNow={isLocked=pinConfigured},
+                            fingerprintEnabled=biometricEnabled,
+                            fingerprintAvailable=FingerprintAuthenticator.isAvailable(context),
+                            onFingerprintChanged={enabled->
+                                if(!pinConfigured) {
+                                    message="برای فعال‌کردن اثر انگشت، ابتدا PIN بساز."
+                                } else if(enabled && !FingerprintAuthenticator.isAvailable(context)) {
+                                    message="حسگر اثر انگشت ثبت‌شده در این دستگاه پیدا نشد."
+                                } else {
+                                    PinSecurity.setBiometricEnabled(context,enabled)
+                                    biometricEnabled=enabled
+                                    message=if(enabled) "ورود با اثر انگشت فعال شد؛ PIN همچنان جایگزین است."
+                                        else "ورود با اثر انگشت غیرفعال شد."
+                                }
+                            },
+                            onFamilyNameChanged={name->
+                                updateSettings(userSettings.copy(familyName=name))
+                                message="نام فضای خانوادگی ذخیره شد."
+                            }
                         )
                         Screen.BUDGETS -> BudgetsScreen(budgets,entries,
                             onAdd={editingBudgetId=null;showBudgetDialog=true},
@@ -1253,6 +1277,22 @@ fun HesabKhaneApp(
                                 LocalFinanceStore.saveAssets(context, assets)
                                 message = "دارایی حذف شد."
                             }
+                        )
+                        Screen.CAPITAL -> CapitalMarketScreen(
+                            assets=assets,
+                            rates=marketRates,
+                            loading=marketLoading,
+                            error=marketError,
+                            onRefresh={scope.launch { refreshRates() }},
+                            onManageAssets={currentScreen=Screen.ASSETS.name}
+                        )
+                        Screen.INSIGHTS -> SmartAnalysisScreen(
+                            entries=entries,
+                            rates=marketRates,
+                            loading=marketLoading,
+                            error=marketError,
+                            onRefreshRates={scope.launch { refreshRates() }},
+                            onViewCapital={currentScreen=Screen.CAPITAL.name}
                         )
                         Screen.MARKET -> MarketScreen(
                             marketRates, marketLoading, marketError,
@@ -1435,7 +1475,7 @@ fun HesabKhaneApp(
         onDismiss={showPinRemoveDialog=false;pinRemoveError=null},
         onVerify={pin->
             if(PinSecurity.verify(context,pin)) {
-                PinSecurity.clear(context);pinConfigured=false;isLocked=false
+                PinSecurity.clear(context);pinConfigured=false;biometricEnabled=false;isLocked=false
                 showPinRemoveDialog=false;pinRemoveError=null
                 message="قفل PIN غیرفعال شد."
             } else pinRemoveError=pinFailureMessage(context,"PIN واردشده درست نیست.")
@@ -1444,6 +1484,20 @@ fun HesabKhaneApp(
     if((!hasEntered || isLocked) && !showPinSetupDialog) WelcomeLoginScreen(
         pinEnabled=pinConfigured,
         error=pinError,
+        familyName=userSettings.familyName,
+        biometricEnabled=pinConfigured && biometricEnabled && FingerprintAuthenticator.isAvailable(context),
+        onBiometricUnlock={
+            val activity=context as? Activity
+            if(activity==null) {
+                pinError="ورود با اثر انگشت در این صفحه در دسترس نیست؛ PIN را وارد کن."
+            } else {
+                FingerprintAuthenticator.authenticate(
+                    activity,
+                    onSuccess={isLocked=false;hasEntered=true;pinError=null},
+                    onFailure={pinError=it}
+                )
+            }
+        },
         onUnlock={pin->
             if(PinSecurity.verify(context,pin)) {
                 isLocked=false

@@ -13,6 +13,7 @@ import android.util.Log
 import java.util.UUID
 
 object BankSmsProcessor {
+    @Synchronized
     fun importMessage(
         context: Context,
         sender: String,
