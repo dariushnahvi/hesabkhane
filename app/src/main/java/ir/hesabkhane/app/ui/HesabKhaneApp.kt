@@ -1209,7 +1209,7 @@ fun HesabKhaneApp(
                             receivePermission=SmsInboxRepository.hasReceivePermission(context),
                             liveReceiveEnabled=bankSmsSettings.liveReceiveEnabled,
                             onScanInbox={scope.launch{scanBankInbox()}},
-                            onSmartCleanup={cleanupBankSmsHistory},
+                            onSmartCleanup={cleanupBankSmsHistory()},
                             onRequestSmsPermissions={showSmsPermissionDisclosure=true},
                             onAddBank={name,code,patterns->addBankProfile(name,code,patterns)},
                             onAddBankLink={bankId,financeId,title,masked->addBankAccountLink(bankId,financeId,title,masked)},
