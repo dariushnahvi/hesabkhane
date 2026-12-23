@@ -295,7 +295,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
-                Text("حساب‌خانه · نسخهٔ ۱٫۳٫۰",fontSize=11.sp,color=RoutineMuted)
+                Text("حساب‌خانه · نسخهٔ ۱٫۳٫۱",fontSize=11.sp,color=RoutineMuted)
             }
         }
         item {

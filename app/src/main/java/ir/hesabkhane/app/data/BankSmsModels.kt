@@ -86,7 +86,13 @@ data class BankSmsSettings(
 data class BankSmsParseResult(
     val record: BankSmsRecord,
     val needsManualReview: Boolean,
-    val safeToRegister: Boolean
+    val safeToRegister: Boolean,
+    val keepInAssistant: Boolean = true
+)
+
+data class BankSmsCleanupResult(
+    val reclassified: Int,
+    val ignored: Int
 )
 
 data class BankSmsTransferPair(

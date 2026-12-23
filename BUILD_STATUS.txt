@@ -1,4 +1,4 @@
-HesabKhane 1.3.0 (versionCode 14)
+HesabKhane 1.3.1 (versionCode 15)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Compile SDK / Target SDK: 36
@@ -34,6 +34,10 @@ Bank SMS assistant:
 - All SMS parsing is local; no SMS body is sent to any server.
 - OTP/security SMS bodies are not persisted; full card numbers are not stored; only last four digits are used.
 - Generic classifier/parser for Persian, Arabic and English digits, Toman/Rial and transaction/balance separation.
+- Relevance gate keeps personal chats, promotional messages, login notices and one-time security codes out of the bank assistant queue.
+- Bank detection requires a whole sender token or a matching first-line bank heading; short names are not matched inside unrelated words.
+- Corpus-derived formats include Blue withdrawal wording, Pasargad compact statements, Melli line-item statements and trailing-minus amounts.
+- Existing suspicious records can be reclassified locally; security-code text is cleared when such a record is ignored.
 - Bank names/aliases expanded to 36 banks and financial services; generic Persian parser remains in use and exact bank-specific SMS templates are not claimed verified without real samples.
 - Separate bank, bank account link and bank card models; card edit and activate/deactivate support.
 - SHA-256 message fingerprint prevents duplicate import; normalized fingerprints and serialized import reduce false duplicates/race conditions.

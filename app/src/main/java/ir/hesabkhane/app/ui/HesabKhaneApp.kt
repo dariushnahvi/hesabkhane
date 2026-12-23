@@ -771,6 +771,16 @@ fun HesabKhaneApp(
         bankBalanceHistory.addAll(LocalFinanceStore.loadBankBalanceHistory(context))
     }
 
+    fun cleanupBankSmsHistory() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                BankSmsProcessor.reclassifySuspiciousRecords(context)
+            }
+            refreshBankSmsData()
+            message = "بازبینی انجام شد: ${result.reclassified} پیامک بانکی دوباره دسته‌بندی شد و ${result.ignored} پیامک غیرمالی از صف مشکوک کنار رفت."
+        }
+    }
+
     fun assignBankSmsAccount(record:BankSmsRecord,linkId:String) {
         if(bankAccountLinks.none{it.id==linkId}) { message="حساب بانکی متصل معتبر نیست."; return }
         BankSmsProcessor.updateRecord(context,record.copy(matchedBankAccountId=linkId,
@@ -937,8 +947,8 @@ fun HesabKhaneApp(
             message="مجوز خواندن صندوق پیامک داده نشده است؛ می‌توانی همچنان از Share استفاده کنی."
             return
         }
-        runCatching { withContext(Dispatchers.IO) { SmsInboxRepository.scanLatest(context,200) } }
-            .onSuccess { count->refreshBankSmsData();message="$count پیامک جدید به دستیار اضافه شد." }
+        runCatching { withContext(Dispatchers.IO) { SmsInboxRepository.scanLatest(context,500) } }
+            .onSuccess { count->refreshBankSmsData();message="$count پیامک بانکی مرتبط به دستیار اضافه شد." }
             .onFailure { message=it.message?:"خواندن صندوق پیامک ناموفق بود." }
     }
 
@@ -1054,7 +1064,7 @@ fun HesabKhaneApp(
             }
             refreshBankSmsData()
             currentScreen = Screen.BANK_SMS.name
-            message = if(imported==null) "این پیامک قبلاً وارد شده است؛ رکورد تکراری ساخته نشد."
+            message = if(imported==null) "این پیامک تکراری، امنیتی یا غیرتراکنشی بود؛ به فهرست بانکی اضافه نشد."
                 else "پیامک به‌صورت محلی تحلیل شد؛ برای ثبت مالی، جزئیات را بررسی و تأیید کن."
             onSharedSmsConsumed()
         }
@@ -1203,6 +1213,7 @@ fun HesabKhaneApp(
                             receivePermission=SmsInboxRepository.hasReceivePermission(context),
                             liveReceiveEnabled=bankSmsSettings.liveReceiveEnabled,
                             onScanInbox={scope.launch{scanBankInbox()}},
+                            onSmartCleanup={cleanupBankSmsHistory()},
                             onRequestSmsPermissions={showSmsPermissionDisclosure=true},
                             onAddBank={name,code,patterns->addBankProfile(name,code,patterns)},
                             onAddBankLink={bankId,financeId,title,masked->addBankAccountLink(bankId,financeId,title,masked)},
