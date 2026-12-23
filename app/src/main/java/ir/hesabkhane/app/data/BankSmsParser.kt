@@ -212,6 +212,9 @@ object BankSmsParser {
     private val blueDebitPattern = Regex(
         """([0-9][0-9,٬٫.]*)\s*(ریال|تومان)\s+از حساب شما پرید"""
     )
+    private val blueExpensePattern = Regex(
+        """(?:(?:پرداخت\s*قبض)|(?:شارژ))\s*([0-9][0-9,٬٫.]*)\s*(ریال|تومان)\s*(?:پرداخت\s*قبض|خرید\s*شارژ)\s+از حساب شما پرید"""
+    )
     private val compactStatementPattern = Regex(
         """(?s)^\s*[0-9][0-9.]{6,}\s*\n\s*([+-])\s*([0-9][0-9,٬٫.]*)\s*\n\s*[0-9]{1,2}/[0-9]{1,2}[_ ](?:[0-9]{1,2}):[0-9]{2}\s*\n\s*مانده\s*[:：]\s*([0-9][0-9,٬٫.]*)\s*$"""
     )
@@ -305,11 +308,13 @@ object BankSmsParser {
         }
 
         val blueDebit = blueDebitPattern.find(text)
+        val blueExpense = blueExpensePattern.find(text)
         val compactStatement = compactStatementPattern.find(text)
         val accountStatement = statementAmountPattern.find(text)
         val amountMatch = if (kind == BankSmsKind.BALANCE) null else amountPattern.find(text)
         val amount = when {
             blueDebit != null -> parseNumber(blueDebit.groupValues[1])
+            blueExpense != null -> parseNumber(blueExpense.groupValues[1])
             compactStatement != null -> parseNumber(compactStatement.groupValues[2])
             accountStatement != null -> parseNumber(accountStatement.groupValues[2])
             else -> amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
@@ -317,6 +322,7 @@ object BankSmsParser {
         val explicitUnit = amountMatch?.groupValues?.getOrNull(2).orEmpty()
         val unit = when {
             blueDebit != null -> parseUnit(blueDebit.groupValues[2])
+            blueExpense != null -> parseUnit(blueExpense.groupValues[2])
             explicitUnit.isNotBlank() -> parseUnit(explicitUnit)
             else -> inferUnit(text)
         }
