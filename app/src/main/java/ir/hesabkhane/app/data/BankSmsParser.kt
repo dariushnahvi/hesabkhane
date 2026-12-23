@@ -6,27 +6,52 @@ import java.util.Locale
 import java.util.TimeZone
 
 object BankSmsClassifier {
-    private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
+    private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تایید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
+    private val financialAuthCode = Regex(
+        "(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}(?:رمز|کد)\\s*[:：]?\\s*[0-9]{4,8}",
+        RegexOption.IGNORE_CASE
+    )
+    private val loginCode = Regex(
+        "(?:کد\\s*(?:ورود|تأیید|تایید|تاييد)|کد.{0,30}جهت ورود|جهت ورود.{0,30}کد)",
+        RegexOption.IGNORE_CASE
+    )
+    private val loginNotice = Regex(
+        "ورود به (?:همراه\\s*بانک|سامانه|اپلیکیشن)",
+        RegexOption.IGNORE_CASE
+    )
+    private val futureRefundNotice = Regex(
+        "سفارش.{0,30}لغو شد[\\s\\S]{0,140}(?:برمی.?گردد|بازگشت داده خواهد شد)",
+        RegexOption.IGNORE_CASE
+    )
     private val failed = listOf("ناموفق", "انجام نشد", "عدم موفقیت", "لغو شد", "تراکنش نامعتبر")
     private val reversal = listOf("برگشت وجه", "بازگشت وجه", "عودت وجه", "برگشت تراکنش", "ابطال تراکنش")
-    private val refund = listOf("استرداد", "مسترد شد", "عودت خرید", "برگشت خرید")
+    private val refund = listOf("استرداد", "مسترد شد", "عودت خرید", "برگشت خرید", "مرجوع شدن خرید")
     private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا")
 
     fun classify(input: String): BankSmsKind {
         val text = BankSmsParser.normalize(input)
-        if (otp.containsMatchIn(text)) return BankSmsKind.SECURITY_CODE
+        if (otp.containsMatchIn(text) || financialAuthCode.containsMatchIn(text) || loginCode.containsMatchIn(text)) {
+            return BankSmsKind.SECURITY_CODE
+        }
+        if (futureRefundNotice.containsMatchIn(text) || loginNotice.containsMatchIn(text)) {
+            return BankSmsKind.NON_FINANCIAL
+        }
         if (failed.any(text::contains)) return BankSmsKind.FAILED
         if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
         if (refund.any(text::contains)) return BankSmsKind.REFUND
+
+        BankSmsParser.statementKind(text)?.let { return it }
+
         val hasTransactionVerb = listOf("خرید", "برداشت", "واریز", "انتقال", "کارمزد", "خودپرداز", "پرداخت").any(text::contains)
         val hasBalanceLabel = listOf("موجودی قابل برداشت", "موجودی مسدود", "موجودی", "مانده حساب").any(text::contains)
-        if (hasBalanceLabel && !hasTransactionVerb) return BankSmsKind.BALANCE
+        val hasBareBalance = Regex("(^|\\n)\\s*مانده\\s*[:：]").containsMatchIn(text)
+        if ((hasBalanceLabel || hasBareBalance) && !hasTransactionVerb) return BankSmsKind.BALANCE
         if (text.contains("کارمزد")) return BankSmsKind.BANK_FEE
         if (text.contains("خودپرداز") || text.contains("ATM", true)) return BankSmsKind.ATM_WITHDRAWAL
         if (transfer.any { text.contains(it, true) }) {
             return if (text.contains("واریز") || text.contains("دریافت وجه")) BankSmsKind.TRANSFER_IN else BankSmsKind.TRANSFER_OUT
         }
-        if (listOf("خرید", "پرداخت", "پوز", "POS").any { text.contains(it, true) }) return BankSmsKind.PURCHASE
+        if (listOf("خرید", "پرداخت", "پوز", "POS", "قبض").any { text.contains(it, true) }) return BankSmsKind.PURCHASE
         if (text.contains("برداشت")) return BankSmsKind.WITHDRAWAL
         if (text.contains("واریز") || text.contains("دریافت وجه")) return BankSmsKind.DEPOSIT
         if (listOf("خوش آمد", "تبلیغ", "پیشنهاد ویژه", "خدمات غیرحضوری").any(text::contains)) return BankSmsKind.NON_FINANCIAL
@@ -45,7 +70,7 @@ object BankPatternRegistry {
     )
     private val aliases = mapOf(
         "ملت" to listOf("بانک ملت", "mellat", "mellatbank"),
-        "ملی" to listOf("بانک ملی", "bmi", "bmiir"),
+        "ملی" to listOf("بانک ملی", "bmi", "bmiir", "bank melli", "melli"),
         "صادرات" to listOf("بانک صادرات", "bsi", "saderat"),
         "تجارت" to listOf("بانک تجارت", "tejarat", "tejaratbank"),
         "سپه" to listOf("بانک سپه", "sepah", "sepahbank"),
@@ -86,22 +111,63 @@ object BankPatternRegistry {
         BankProfile("bank-${name.hashCode().toUInt().toString(16)}", "بانک $name")
     }
 
+    private fun containsWholeTerm(source: String, term: String): Boolean {
+        val haystack = BankSmsParser.normalize(source).lowercase(Locale.ROOT)
+        val needle = BankSmsParser.normalize(term).lowercase(Locale.ROOT).trim()
+        if (needle.isBlank()) return false
+        var from = 0
+        while (from <= haystack.length - needle.length) {
+            val index = haystack.indexOf(needle, from)
+            if (index < 0) return false
+            val before = haystack.getOrNull(index - 1)
+            val after = haystack.getOrNull(index + needle.length)
+            val leftBoundary = before == null || !before.isLetterOrDigit()
+            val rightBoundary = after == null || !after.isLetterOrDigit()
+            if (leftBoundary && rightBoundary) return true
+            from = index + needle.length
+        }
+        return false
+    }
+
+    private fun firstLineMatches(body: String, term: String): Boolean {
+        val firstLine = BankSmsParser.normalize(body).lineSequence()
+            .map { it.trim().trim('*', ' ', '\\t', '-', '_', ':', '：') }
+            .firstOrNull { it.isNotBlank() }
+            ?: return false
+        return firstLine.equals(BankSmsParser.normalize(term).trim(), ignoreCase = true) ||
+            firstLine.equals("بانک " + BankSmsParser.normalize(term).trim(), ignoreCase = true)
+    }
+
     fun detect(sender: String, body: String, profiles: List<BankProfile>): BankProfile? {
-        val source = BankSmsParser.normalize(sender + " " + body).lowercase(Locale.ROOT)
-        profiles.firstOrNull { profile ->
-            profile.active && (
-                (profile.bankCode.isNotBlank() && source.contains(profile.bankCode.lowercase(Locale.ROOT))) ||
-                    profile.senderPatterns.split('|', ',', ';')
-                        .map(String::trim).filter(String::isNotEmpty)
-                        .any { token -> source.contains(BankSmsParser.normalize(token).lowercase(Locale.ROOT)) }
-            )
-        }?.let { return it }
+        val normalizedSender = BankSmsParser.normalize(sender).lowercase(Locale.ROOT)
+        val normalizedBody = BankSmsParser.normalize(body).lowercase(Locale.ROOT)
+
         return profiles.firstOrNull { profile ->
-            val shortName = BankSmsParser.normalize(profile.bankName).removePrefix("بانک ").trim()
-            val terms = aliases[shortName].orEmpty() + listOf(profile.bankName, shortName)
-            profile.active && terms.any { term ->
-                term.isNotBlank() && source.contains(BankSmsParser.normalize(term).lowercase(Locale.ROOT))
+            if (!profile.active) return@firstOrNull false
+            val shortName = BankSmsParser.normalize(profile.bankName)
+                .removePrefix("بانک ").trim()
+            val aliasesForBank = aliases[shortName].orEmpty()
+
+            val codeMatch = profile.bankCode.isNotBlank() &&
+                containsWholeTerm(normalizedSender, profile.bankCode)
+            val configuredSenderMatch = profile.senderPatterns
+                .split('|', ',', ';')
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .any { containsWholeTerm(normalizedSender, it) }
+            val namedSenderMatch = aliasesForBank.any { containsWholeTerm(normalizedSender, it) } ||
+                containsWholeTerm(normalizedSender, profile.bankName)
+
+            val fullBodyNameMatch = containsWholeTerm(normalizedBody, profile.bankName)
+            val bodyAliasMatch = aliasesForBank.any { alias ->
+                val isPersianShortAlias = alias.any { it in '\\u0600'..'\\u06FF' } && alias.length <= 4
+                if (isPersianShortAlias) firstLineMatches(normalizedBody, alias)
+                else containsWholeTerm(normalizedBody, alias)
             }
+            val shortNameBodyMatch = shortName.length >= 3 && firstLineMatches(normalizedBody, shortName)
+
+            codeMatch || configuredSenderMatch || namedSenderMatch ||
+                fullBodyNameMatch || bodyAliasMatch || shortNameBodyMatch
         }
     }
 
