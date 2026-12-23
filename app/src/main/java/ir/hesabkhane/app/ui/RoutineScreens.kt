@@ -283,14 +283,40 @@ fun SettingsScreen(
     onReminders:()->Unit,
     onSetPin:()->Unit,
     onRemovePin:()->Unit,
-    onLockNow:()->Unit
+    onLockNow:()->Unit,
+    fingerprintEnabled:Boolean=false,
+    fingerprintAvailable:Boolean=false,
+    onFingerprintChanged:(Boolean)->Unit={},
+    onFamilyNameChanged:(String)->Unit={}
 ) {
     val uriHandler=LocalUriHandler.current
+    var familyName by rememberSaveable(settings.familyName) { mutableStateOf(settings.familyName) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
-                Text("حساب‌خانه · نسخهٔ ۱٫۰٫۰",fontSize=11.sp,color=RoutineMuted)
+                Text("حساب‌خانه · نسخهٔ ۱٫۳٫۰",fontSize=11.sp,color=RoutineMuted)
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("فضای خانوادگی",fontWeight=FontWeight.Bold)
+                    Text("نام این دفتر مشترک فقط روی همین دستگاه ذخیره می‌شود؛ حساب‌های جداگانه یا همگام‌سازی ابری ایجاد نمی‌کند.",
+                        fontSize=10.sp,color=RoutineMuted)
+                    OutlinedTextField(
+                        value=familyName,
+                        onValueChange={familyName=it.take(48)},
+                        label={Text("نام خانواده یا خانه")},
+                        singleLine=true,
+                        modifier=Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick={onFamilyNameChanged(familyName.trim().ifBlank { "خانوادهٔ ما" })},
+                        enabled=familyName.isNotBlank(),
+                        modifier=Modifier.fillMaxWidth()
+                    ){Text("ذخیرهٔ نام فضای خانوادگی")}
+                }
             }
         }
         item {
@@ -344,6 +370,23 @@ fun SettingsScreen(
                     Button(onClick=onSetPin,modifier=Modifier.fillMaxWidth()){Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")}
                     if(pinEnabled) OutlinedButton(onClick=onRemovePin,modifier=Modifier.fillMaxWidth()){Text("غیرفعال‌کردن PIN")}
                     if(pinEnabled) OutlinedButton(onClick=onLockNow,modifier=Modifier.fillMaxWidth()){Text("قفل‌کردن همین حالا")}
+                    if(pinEnabled) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("ورود با اثر انگشت",fontWeight=FontWeight.Medium)
+                                Text(
+                                    if(fingerprintAvailable) "برای ورود سریع؛ PIN همیشه جایگزین آن است."
+                                    else "نیازمند Android 9 به بالا و اثر انگشت ثبت‌شده است.",
+                                    fontSize=10.sp,color=RoutineMuted
+                                )
+                            }
+                            Switch(
+                                checked=fingerprintEnabled,
+                                onCheckedChange=onFingerprintChanged,
+                                enabled=fingerprintAvailable
+                            )
+                        }
+                    }
                     Text("PIN فراموش‌شده از داخل برنامه قابل بازیابی نیست. فایل پشتیبان رمزگذاری‌شده را نگه دار؛ برای بازیابی پس از پاک‌کردن داده‌های برنامه، رمز پشتیبان لازم است.",
                         fontSize=10.sp,color=RoutineMuted)
                 }
@@ -421,7 +464,10 @@ fun WelcomeLoginScreen(
     error:String?,
     onUnlock:(String)->Unit,
     onEnter:()->Unit,
-    onSetupPin:()->Unit
+    onSetupPin:()->Unit,
+    familyName:String="خانوادهٔ ما",
+    biometricEnabled:Boolean=false,
+    onBiometricUnlock:()->Unit={}
 ) {
     var pin by rememberSaveable { mutableStateOf("") }
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -485,6 +531,7 @@ fun WelcomeLoginScreen(
                             verticalArrangement=Arrangement.spacedBy(11.dp)
                         ) {
                             Text("به حساب‌خانه خوش آمدید",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color(0xFF202A26))
+                            Text("فضای خانوادگی: " + familyName,fontSize=12.sp,color=RoutineMuted)
                             Text("دفتر مالی شما برای یک شروع منظم‌تر",fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center)
                             androidx.compose.material3.HorizontalDivider(
                                 modifier=Modifier.fillMaxWidth(.35f),
@@ -514,6 +561,11 @@ fun WelcomeLoginScreen(
                                     enabled=pin.isNotBlank(),
                                     modifier=Modifier.fillMaxWidth()
                                 ) { Text("ورود امن به حساب‌خانه") }
+                                if(biometricEnabled) {
+                                    OutlinedButton(onClick=onBiometricUnlock,modifier=Modifier.fillMaxWidth()) {
+                                        Text("ورود با اثر انگشت")
+                                    }
+                                }
                             } else {
                                 Text(
                                     "اطلاعات مالی شما روی همین دستگاه نگه‌داری می‌شود.",
