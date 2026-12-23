@@ -71,7 +71,7 @@ fun BankSmsAssistantScreen(
     cards:List<BankCard>, balanceHistory:List<BankBalanceHistory>,
     financeAccounts:List<FinanceAccount>, ledgerBalances:Map<String,Long>,
     readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean,
-    onScanInbox:()->Unit, onRequestSmsPermissions:()->Unit,
+    onScanInbox:()->Unit, onSmartCleanup:()->Unit, onRequestSmsPermissions:()->Unit,
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
     onAddCard:(String,String,String)->Unit, onEditCard:(BankCard,String,String,String)->Unit,
     onToggleCard:(BankCard)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
@@ -151,7 +151,12 @@ fun BankSmsAssistantScreen(
                     Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
                         color=SmsMuted,fontSize=11.sp)
                     Button(onClick=onScanInbox,enabled=readPermission,modifier=Modifier.fillMaxWidth()) {
-                        Text(if(readPermission)"خواندن پیامک‌های اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
+                        Text(if(readPermission)"بررسی ۵۰۰ پیامک اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
+                    }
+                    Text("فقط پیامک‌های دارای ساختار بانکی به فهرست دستیار اضافه می‌شوند؛ پیام‌های شخصی، تبلیغاتی و رمزهای یک‌بارمصرف کنار گذاشته می‌شوند.",
+                        color=SmsMuted,fontSize=10.sp)
+                    OutlinedButton(onClick=onSmartCleanup,modifier=Modifier.fillMaxWidth()) {
+                        Text("بازبینی هوشمند پیامک‌های مشکوک قبلی")
                     }
                     Text(
                         if(liveReceiveEnabled && receivePermission) "دریافت پیامک جدید فعال است."
