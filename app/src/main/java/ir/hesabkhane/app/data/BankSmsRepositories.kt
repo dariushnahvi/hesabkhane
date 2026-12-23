@@ -43,7 +43,7 @@ object BankSmsProcessor {
         var ignored = 0
 
         val updated = existing.map { old ->
-            if (old.status != BankSmsStatus.SUSPICIOUS || old.status == BankSmsStatus.REGISTERED) {
+            if (old.status != BankSmsStatus.SUSPICIOUS) {
                 old
             } else {
                 val parsed = BankSmsParser.parse(old.sender, old.rawText, old.receivedAt, profiles)
@@ -51,7 +51,11 @@ object BankSmsProcessor {
                     ignored++
                     old.copy(
                         status = BankSmsStatus.IGNORED,
-                        note = "بازبینی هوشمند: پیامک مالی بانکی نبود یا فقط اطلاع‌رسانی/امنیتی بود؛ از صف مشکوک کنار گذاشته شد."
+                        rawText = if (parsed.record.kind == BankSmsKind.SECURITY_CODE) "" else old.rawText,
+                        note = if (parsed.record.kind == BankSmsKind.SECURITY_CODE)
+                            "بازبینی هوشمند: پیامک حاوی کد امنیتی بود؛ متن حساس حذف شد."
+                        else
+                            "بازبینی هوشمند: پیامک مالی بانکی نبود یا فقط اطلاع‌رسانی بود؛ از صف مشکوک کنار گذاشته شد."
                     )
                 } else {
                     reclassified++
