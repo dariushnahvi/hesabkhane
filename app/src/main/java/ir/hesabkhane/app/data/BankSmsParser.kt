@@ -294,13 +294,26 @@ object BankSmsParser {
                 status = BankSmsStatus.IGNORED, rawText = "",
                 note = "پیامک دارای رمز پویا/کد امنیتی بود؛ متن آن ذخیره نشد."
             )
-            return BankSmsParseResult(item, false, false)
+            return BankSmsParseResult(item, false, false, false)
         }
 
+        val blueDebit = blueDebitPattern.find(text)
+        val compactStatement = compactStatementPattern.find(text)
+        val accountStatement = statementAmountPattern.find(text)
         val amountMatch = if (kind == BankSmsKind.BALANCE) null else amountPattern.find(text)
-        val amount = amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
-        val unit = amountMatch?.groupValues?.getOrNull(2)?.let(::parseUnit) ?: inferUnit(text)
+        val amount = when {
+            blueDebit != null -> parseNumber(blueDebit.groupValues[1])
+            compactStatement != null -> parseNumber(compactStatement.groupValues[2])
+            accountStatement != null -> parseNumber(accountStatement.groupValues[2])
+            else -> amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
+        }
+        val unit = when {
+            blueDebit != null -> parseUnit(blueDebit.groupValues[2])
+            amountMatch?.groupValues?.getOrNull(2).isNullOrBlank().not() -> parseUnit(amountMatch?.groupValues?.getOrNull(2))
+            else -> inferUnit(text)
+        }
         val reported = balancePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
+            ?: compactStatement?.groupValues?.getOrNull(3)?.let(::parseNumber)
         val available = availablePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
         val blocked = blockedPattern.find(text)?.let { parseNumber(it.groupValues[1]) }
         val cardNumber = longCardPattern.find(text)?.value?.filter(Char::isDigit)?.takeLast(4)
@@ -309,7 +322,7 @@ object BankSmsParser {
             .find(text)?.groupValues?.getOrNull(1)?.takeLast(4)?.let { "••••$it" }
         val txAt = parseTransactionDate(text)
         val hasType = kind !in setOf(BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL, BankSmsKind.SECURITY_CODE)
-        val hasValue = amount != null || reported != null || available != null
+        val hasValue = amount != null || reported != null || available != null || blocked != null
         val confidence = when {
             hasType && hasValue && unit != BankSmsUnit.UNKNOWN && profile != null -> BankSmsConfidence.HIGH
             hasType && hasValue -> BankSmsConfidence.MEDIUM
@@ -342,7 +355,10 @@ object BankSmsParser {
                 else -> ""
             }
         )
-        return BankSmsParseResult(item, status != BankSmsStatus.IGNORED, safe)
+        val keepInAssistant = keepInAssistant(
+            sender, text, profile, kind, amount, reported, available, blocked
+        )
+        return BankSmsParseResult(item, status != BankSmsStatus.IGNORED, safe, keepInAssistant)
     }
 
     fun toToman(amount: Long, unit: BankSmsUnit): Long? = when (unit) {
