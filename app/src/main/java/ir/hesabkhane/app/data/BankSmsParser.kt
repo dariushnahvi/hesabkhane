@@ -140,7 +140,7 @@ object BankPatternRegistry {
 
     private fun firstLineContainsTerm(body: String, term: String): Boolean {
         val firstLine = BankSmsParser.normalize(body).lineSequence()
-            .map { it.trim().trim('*', ' ', '\\t', '-', '_', ':', '：') }
+            .map { it.trim().trim('*', ' ', '\t', '-', '_', ':', '：') }
             .firstOrNull { it.isNotBlank() }
             ?: return false
         return containsWholeTerm(firstLine, term)
