@@ -13,6 +13,7 @@ object PinSecurity {
     private const val HASH_KEY="pin_hash"
     private const val FAILED_ATTEMPTS_KEY="pin_failed_attempts"
     private const val LOCK_UNTIL_KEY="pin_lock_until"
+    private const val BIOMETRIC_ENABLED_KEY="biometric_enabled"
     private const val ITERATIONS=310_000
     private const val KEY_BITS=256
 
@@ -30,6 +31,15 @@ object PinSecurity {
             .putString(SALT_KEY,Base64.encodeToString(salt,Base64.NO_WRAP))
             .putString(HASH_KEY,Base64.encodeToString(hash,Base64.NO_WRAP))
             .remove(FAILED_ATTEMPTS_KEY).remove(LOCK_UNTIL_KEY).commit()
+    }
+
+    fun isBiometricEnabled(context:Context):Boolean =
+        context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            .getBoolean(BIOMETRIC_ENABLED_KEY,false)
+
+    fun setBiometricEnabled(context:Context,enabled:Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
+            .putBoolean(BIOMETRIC_ENABLED_KEY,enabled).apply()
     }
 
     fun remainingLockMillis(context:Context):Long {
@@ -65,7 +75,8 @@ object PinSecurity {
 
     fun clear(context:Context) {
         context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-            .remove(SALT_KEY).remove(HASH_KEY).remove(FAILED_ATTEMPTS_KEY).remove(LOCK_UNTIL_KEY).apply()
+            .remove(SALT_KEY).remove(HASH_KEY).remove(FAILED_ATTEMPTS_KEY).remove(LOCK_UNTIL_KEY)
+            .remove(BIOMETRIC_ENABLED_KEY).apply()
     }
 
     private fun derive(pin:String,salt:ByteArray):ByteArray {
