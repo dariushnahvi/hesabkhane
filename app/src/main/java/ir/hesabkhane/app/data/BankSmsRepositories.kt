@@ -23,6 +23,7 @@ object BankSmsProcessor {
         val safeBody = body.take(6000)
         val profiles = LocalFinanceStore.loadBankProfiles(context)
         val parsed = BankSmsParser.parse(sender, safeBody, receivedAt, profiles)
+        if (!parsed.keepInAssistant) return null
         val current = LocalFinanceStore.loadBankSmsRecords(context)
         if (current.any { it.fingerprint == parsed.record.fingerprint }) return null
 
@@ -32,6 +33,51 @@ object BankSmsProcessor {
         val record = parsed.record.copy(matchedBankAccountId = matched)
         LocalFinanceStore.saveBankSmsRecords(context, listOf(record) + current)
         return record
+    }
+
+    fun reclassifySuspiciousRecords(context: Context): BankSmsCleanupResult {
+        val existing = LocalFinanceStore.loadBankSmsRecords(context)
+        if (existing.isEmpty()) return BankSmsCleanupResult(0, 0)
+        val profiles = LocalFinanceStore.loadBankProfiles(context)
+        var reclassified = 0
+        var ignored = 0
+
+        val updated = existing.map { old ->
+            if (old.status != BankSmsStatus.SUSPICIOUS || old.status == BankSmsStatus.REGISTERED) {
+                old
+            } else {
+                val parsed = BankSmsParser.parse(old.sender, old.rawText, old.receivedAt, profiles)
+                if (!parsed.keepInAssistant) {
+                    ignored++
+                    old.copy(
+                        status = BankSmsStatus.IGNORED,
+                        note = "بازبینی هوشمند: پیامک مالی بانکی نبود یا فقط اطلاع‌رسانی/امنیتی بود؛ از صف مشکوک کنار گذاشته شد."
+                    )
+                } else {
+                    reclassified++
+                    val row = parsed.record
+                    old.copy(
+                        bankId = row.bankId ?: old.bankId,
+                        bankName = row.bankName,
+                        kind = row.kind,
+                        amount = row.amount,
+                        amountUnit = row.amountUnit,
+                        transactionAt = row.transactionAt ?: old.transactionAt,
+                        lastFourDigits = row.lastFourDigits ?: old.lastFourDigits,
+                        maskedAccountNumber = row.maskedAccountNumber ?: old.maskedAccountNumber,
+                        reference = row.reference ?: old.reference,
+                        reportedBalance = row.reportedBalance ?: old.reportedBalance,
+                        availableBalance = row.availableBalance ?: old.availableBalance,
+                        blockedBalance = row.blockedBalance ?: old.blockedBalance,
+                        confidence = row.confidence,
+                        status = row.status,
+                        note = row.note
+                    )
+                }
+            }
+        }
+        LocalFinanceStore.saveBankSmsRecords(context, updated)
+        return BankSmsCleanupResult(reclassified, ignored)
     }
 
     fun refreshAccountMatch(context: Context, record: BankSmsRecord): BankSmsRecord {
@@ -131,7 +177,7 @@ object SmsInboxRepository {
     fun hasReceivePermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
-    fun scanLatest(context: Context, limit: Int = 200): Int {
+    fun scanLatest(context: Context, limit: Int = 500): Int {
         check(hasReadPermission(context)) { "برای خواندن صندوق پیامک، مجوز READ_SMS لازم است." }
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
