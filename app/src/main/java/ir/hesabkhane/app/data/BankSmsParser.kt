@@ -131,7 +131,7 @@ object BankPatternRegistry {
 
     private fun firstLineMatches(body: String, term: String): Boolean {
         val firstLine = BankSmsParser.normalize(body).lineSequence()
-            .map { it.trim().trim('*', ' ', '\\t', '-', '_', ':', '：') }
+            .map { it.trim().trim('*', ' ', '\t', '-', '_', ':', '：') }
             .firstOrNull { it.isNotBlank() }
             ?: return false
         return firstLine.equals(BankSmsParser.normalize(term).trim(), ignoreCase = true) ||
@@ -160,7 +160,7 @@ object BankPatternRegistry {
 
             val fullBodyNameMatch = containsWholeTerm(normalizedBody, profile.bankName)
             val bodyAliasMatch = aliasesForBank.any { alias ->
-                val isPersianShortAlias = alias.any { it in '\\u0600'..'\\u06FF' } && alias.length <= 4
+                val isPersianShortAlias = alias.any { it in '\u0600'..'\u06FF' } && alias.length <= 4
                 if (isPersianShortAlias) firstLineMatches(normalizedBody, alias)
                 else containsWholeTerm(normalizedBody, alias)
             }
@@ -202,6 +202,17 @@ object BankSmsParser {
     private val cardPattern = Regex("(?:کارت|شماره\\s*کارت)?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
     private val referencePattern = Regex("(?:شماره\\s*پیگیری|پیگیری|شناسه\\s*(?:تراکنش|مرجع)?|مرجع)\\s*[:：=#-]?\\s*([A-Za-z0-9-]{4,})", RegexOption.IGNORE_CASE)
     private val datePattern = Regex("((?:13|14|19|20)[0-9]{2})[/.-]([0-9]{1,2})[/.-]([0-9]{1,2})(?:\\s+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?)?")
+    private val blueDebitPattern = Regex("([0-9][0-9,٬٫.]*)\\\\s*(ریال|تومان)\\\\s+از حساب شما پرید")
+    private val compactStatementPattern = Regex(
+        """(?s)^\\s*[0-9][0-9.]{6,}\\s*\\n\\s*([+-])\\s*([0-9][0-9,٬٫.]*)\\s*\\n\\s*[0-9]{1,2}/[0-9]{1,2}[_ ](?:[0-9]{1,2}):[0-9]{2}\\s*\\n\\s*مانده\\s*[:：]\\s*([0-9][0-9,٬٫.]*)\\s*$"""
+    )
+    private val statementAmountPattern = Regex(
+        """(?m)^\\s*(خرید\\s*شارژ|قبض(?:\\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز)\\s*[:：=]\\s*([0-9][0-9,٬٫.]*)\\s*([+-])?\\s*$"""
+    )
+    private val promotionalPattern = Regex(
+        "(لغو\\\\s*:?\\\\s*11|کد\\\\s*تخفیف|تخفیف.{0,30}خرید|قرعه.?کشی|پیشنهاد ویژه|اعتبار بانکی.{0,40}خرید|برای خرید.{0,40}تخفیف)",
+        RegexOption.IGNORE_CASE
+    )
 
     fun normalize(input: String): String = buildString(input.length) {
         input.forEach { ch ->
@@ -214,6 +225,54 @@ object BankSmsParser {
                 else -> append(ch)
             }
         }
+    }
+
+    fun statementKind(input: String): BankSmsKind? {
+        val text = normalize(input)
+        val compact = compactStatementPattern.find(text)
+        if (compact != null) {
+            return if (compact.groupValues[1] == "-") BankSmsKind.WITHDRAWAL else BankSmsKind.DEPOSIT
+        }
+        val statement = statementAmountPattern.find(text) ?: return null
+        return when (statement.groupValues[1]) {
+            "یارانه", "واریز" -> BankSmsKind.DEPOSIT
+            "برداشت" -> BankSmsKind.WITHDRAWAL
+            else -> BankSmsKind.PURCHASE
+        }
+    }
+
+    private fun keepInAssistant(
+        sender: String,
+        text: String,
+        profile: BankProfile?,
+        kind: BankSmsKind,
+        amount: Long?,
+        reportedBalance: Long?,
+        availableBalance: Long?,
+        blockedBalance: Long?
+    ): Boolean {
+        if (kind == BankSmsKind.SECURITY_CODE || kind == BankSmsKind.NON_FINANCIAL) return false
+        if (promotionalPattern.containsMatchIn(text)) return false
+
+        val hasValue = amount != null || reportedBalance != null ||
+            availableBalance != null || blockedBalance != null
+        if (!hasValue) return false
+
+        val strongTransactionShape = listOf(
+            "مبلغ تراکنش", "نوع تراکنش", "وضعیت تراکنش", "رسید کارت به کارت",
+            "شماره پیگیری", "از حساب شما پرید", "موجودی:", "مانده:",
+            "حساب:", "کارت مبدا", "کارت مبدأ", "مبلغ:"
+        ).any { text.contains(it, ignoreCase = true) }
+
+        val validFinancialKind = kind in setOf(
+            BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
+            BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL,
+            BankSmsKind.BANK_FEE, BankSmsKind.REFUND, BankSmsKind.REVERSAL,
+            BankSmsKind.BALANCE, BankSmsKind.FAILED
+        )
+
+        if (profile != null) return validFinancialKind
+        return strongTransactionShape && validFinancialKind
     }
 
     fun parse(sender: String, rawText: String, receivedAt: Long = System.currentTimeMillis(),
