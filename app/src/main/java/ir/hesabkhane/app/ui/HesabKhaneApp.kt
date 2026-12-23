@@ -772,9 +772,13 @@ fun HesabKhaneApp(
     }
 
     fun cleanupBankSmsHistory() {
-        val result = BankSmsProcessor.reclassifySuspiciousRecords(context)
-        refreshBankSmsData()
-        message = "بازبینی انجام شد: ${result.reclassified} پیامک بانکی دوباره دسته‌بندی شد و ${result.ignored} پیامک غیرمالی از صف مشکوک کنار رفت."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                BankSmsProcessor.reclassifySuspiciousRecords(context)
+            }
+            refreshBankSmsData()
+            message = "بازبینی انجام شد: ${result.reclassified} پیامک بانکی دوباره دسته‌بندی شد و ${result.ignored} پیامک غیرمالی از صف مشکوک کنار رفت."
+        }
     }
 
     fun assignBankSmsAccount(record:BankSmsRecord,linkId:String) {
