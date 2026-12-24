@@ -1084,7 +1084,7 @@ fun HesabKhaneApp(
         }
     }
 
-    LaunchedEffect(hasEntered,isLocked,biometricEnabled) {
+    LaunchedEffect(hasEntered,isLocked,biometricEnabled,biometricPromptAttempted) {
         if (pinConfigured && biometricEnabled && (!hasEntered || isLocked) &&
             !biometricPromptAttempted) {
             biometricPromptAttempted=true
