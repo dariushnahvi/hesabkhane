@@ -925,6 +925,20 @@ fun HesabKhaneApp(
     }
 
     fun registerBankSms(record:BankSmsRecord,unit:BankSmsUnit,linkId:String,atmToWallet:Boolean,destinationAccountId:String?) {
+        val storedRecord=LocalFinanceStore.loadBankSmsRecords(context).firstOrNull{it.id==record.id}
+        if(storedRecord==null || storedRecord.fingerprint!=record.fingerprint) {
+            message="رکورد پیامک تغییر کرده یا حذف شده است؛ فهرست را تازه‌سازی کن."
+            return
+        }
+        if(storedRecord.status==BankSmsStatus.REGISTERED) {
+            message="این پیامک قبلاً ثبت شده است."
+            return
+        }
+        if(storedRecord.status!=record.status) {
+            message="وضعیت این پیامک تغییر کرده است؛ فهرست را دوباره بررسی کن."
+            refreshBankSmsData()
+            return
+        }
         val link=bankAccountLinks.firstOrNull{it.id==linkId}
         val financeAccount=link?.let{bankLink->accounts.firstOrNull{it.id==bankLink.financeAccountId}}
         if(link==null||financeAccount==null) { message="حساب بانکی به حساب دفتر متصل نشده است."; return }
@@ -1019,6 +1033,18 @@ fun HesabKhaneApp(
     }
 
     fun confirmInternalBankTransfer(pair:BankSmsTransferPair) {
+        val storedRows=LocalFinanceStore.loadBankSmsRecords(context)
+        val currentOutgoing=storedRows.firstOrNull{it.id==pair.outgoing.id}
+        val currentIncoming=storedRows.firstOrNull{it.id==pair.incoming.id}
+        if(currentOutgoing==null || currentIncoming==null ||
+            currentOutgoing.status!=BankSmsStatus.PENDING ||
+            currentIncoming.status!=BankSmsStatus.PENDING ||
+            currentOutgoing.fingerprint!=pair.outgoing.fingerprint ||
+            currentIncoming.fingerprint!=pair.incoming.fingerprint) {
+            message="پیامک‌های این انتقال قبلاً تغییر کرده‌اند یا ثبت شده‌اند؛ فهرست را دوباره بررسی کن."
+            refreshBankSmsData()
+            return
+        }
         val sourceLink=bankAccountLinks.firstOrNull{it.id==pair.sourceBankAccountId}
         val destinationLink=bankAccountLinks.firstOrNull{it.id==pair.destinationBankAccountId}
         if(sourceLink==null||destinationLink==null||sourceLink.financeAccountId==destinationLink.financeAccountId) {
