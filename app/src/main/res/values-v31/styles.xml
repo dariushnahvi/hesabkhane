@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HesabKhane" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#176B55</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F5F8F6</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground">#F5F8F6</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_artwork</item>
+        <item name="android:postSplashScreenTheme">@style/Theme.HesabKhane</item>
+    </style>
+</resources>
