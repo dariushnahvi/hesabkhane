@@ -753,6 +753,216 @@ object LocalFinanceStore {
         check(editor.commit()) { "ذخیره‌سازی امن اطلاعات ناموفق بود." }
     }
 
+
+    /**
+     * Persists linked financial records in one SharedPreferences commit.
+     * Each value is encrypted before the editor is committed, so an interrupted
+     * multi-record operation cannot leave only half of its logical state written.
+     */
+    fun saveEntriesAndInstallments(
+        context: Context,
+        entries: List<FinanceEntry>,
+        plans: List<InstallmentPlan>
+    ) = writeValues(context, mapOf(
+        "entries" to entriesJson(entries),
+        "installments" to installmentsJson(plans)
+    ))
+
+    fun saveEntriesAndRecurring(
+        context: Context,
+        entries: List<FinanceEntry>,
+        rules: List<RecurringTransaction>
+    ) = writeValues(context, mapOf(
+        "entries" to entriesJson(entries),
+        "recurring" to recurringJson(rules)
+    ))
+
+    fun saveEntriesAndBills(
+        context: Context,
+        entries: List<FinanceEntry>,
+        bills: List<BillReminder>
+    ) = writeValues(context, mapOf(
+        "entries" to entriesJson(entries),
+        "bills" to billsJson(bills)
+    ))
+
+    fun saveEntriesAndBankSmsRecords(
+        context: Context,
+        entries: List<FinanceEntry>,
+        records: List<BankSmsRecord>
+    ) = writeValues(context, mapOf(
+        "entries" to entriesJson(entries),
+        "bankSmsRecords" to bankSmsRecordsJson(records)
+    ))
+
+    fun saveTransfersAndBankSmsRecords(
+        context: Context,
+        transfers: List<AccountTransfer>,
+        records: List<BankSmsRecord>
+    ) = writeValues(context, mapOf(
+        "transfers" to transfersJson(transfers),
+        "bankSmsRecords" to bankSmsRecordsJson(records)
+    ))
+
+    fun saveEntriesAndBankAccountLinks(
+        context: Context,
+        entries: List<FinanceEntry>,
+        links: List<BankAccountLink>
+    ) = writeValues(context, mapOf(
+        "entries" to entriesJson(entries),
+        "bankAccountLinks" to bankAccountLinksJson(links)
+    ))
+
+    fun saveBankReconciliationState(
+        context: Context,
+        links: List<BankAccountLink>,
+        history: List<BankBalanceHistory>,
+        records: List<BankSmsRecord>
+    ) = writeValues(context, mapOf(
+        "bankAccountLinks" to bankAccountLinksJson(links),
+        "bankBalanceHistory" to bankBalanceHistoryJson(history),
+        "bankSmsRecords" to bankSmsRecordsJson(records)
+    ))
+
+    private fun entriesJson(entries: List<FinanceEntry>): String = JSONArray().apply {
+        entries.forEach { entry ->
+            put(JSONObject().apply {
+                put("id", entry.id)
+                put("title", entry.title)
+                put("amount", entry.amount)
+                put("income", entry.isIncome)
+                put("category", entry.category)
+                put("createdAt", entry.createdAt)
+                put("accountId", entry.accountId)
+                put("installmentPlanId", entry.installmentPlanId)
+            })
+        }
+    }.toString()
+
+    private fun installmentsJson(plans: List<InstallmentPlan>): String = JSONArray().apply {
+        plans.forEach { plan ->
+            put(JSONObject().apply {
+                put("id", plan.id)
+                put("title", plan.title)
+                put("totalAmount", plan.totalAmount)
+                put("installmentAmount", plan.installmentAmount)
+                put("totalPeriods", plan.totalPeriods)
+                put("paidPeriods", plan.paidPeriods)
+                put("nextDueAt", plan.nextDueAt)
+                put("note", plan.note)
+                put("accountId", plan.accountId)
+                put("paidAmount", plan.paidAmount)
+            })
+        }
+    }.toString()
+
+    private fun recurringJson(rules: List<RecurringTransaction>): String = JSONArray().apply {
+        rules.forEach { rule ->
+            put(JSONObject().apply {
+                put("id", rule.id)
+                put("title", rule.title)
+                put("amount", rule.amount)
+                put("income", rule.isIncome)
+                put("category", rule.category)
+                put("accountId", rule.accountId)
+                put("intervalDays", rule.intervalDays)
+                put("nextDueAt", rule.nextDueAt)
+                put("active", rule.active)
+            })
+        }
+    }.toString()
+
+    private fun billsJson(bills: List<BillReminder>): String = JSONArray().apply {
+        bills.forEach { bill ->
+            put(JSONObject().apply {
+                put("id", bill.id)
+                put("title", bill.title)
+                put("amount", bill.amount)
+                put("dueAt", bill.dueAt)
+                put("accountId", bill.accountId)
+                put("category", bill.category)
+                put("repeatMonthly", bill.repeatMonthly)
+                put("paid", bill.paid)
+                put("snoozedUntil", bill.snoozedUntil)
+            })
+        }
+    }.toString()
+
+    private fun transfersJson(transfers: List<AccountTransfer>): String = JSONArray().apply {
+        transfers.forEach { transfer ->
+            put(JSONObject().apply {
+                put("id", transfer.id)
+                put("fromAccountId", transfer.fromAccountId)
+                put("toAccountId", transfer.toAccountId)
+                put("amount", transfer.amount)
+                put("note", transfer.note)
+                put("createdAt", transfer.createdAt)
+            })
+        }
+    }.toString()
+
+    private fun bankAccountLinksJson(links: List<BankAccountLink>): String = JSONArray().apply {
+        links.forEach { link ->
+            put(JSONObject().apply {
+                put("id", link.id)
+                put("bankId", link.bankId)
+                put("financeAccountId", link.financeAccountId)
+                put("accountTitle", link.accountTitle)
+                put("maskedAccountNumber", link.maskedAccountNumber)
+                put("reportedBankBalance", link.reportedBankBalance ?: JSONObject.NULL)
+                put("availableBalance", link.availableBalance ?: JSONObject.NULL)
+                put("blockedBalance", link.blockedBalance ?: JSONObject.NULL)
+                put("lastReconciledAt", link.lastReconciledAt ?: JSONObject.NULL)
+            })
+        }
+    }.toString()
+
+    private fun bankBalanceHistoryJson(history: List<BankBalanceHistory>): String = JSONArray().apply {
+        history.take(1000).forEach { row ->
+            put(JSONObject().apply {
+                put("id", row.id)
+                put("bankAccountId", row.bankAccountId)
+                put("reportedBalance", row.reportedBalance ?: JSONObject.NULL)
+                put("availableBalance", row.availableBalance ?: JSONObject.NULL)
+                put("blockedBalance", row.blockedBalance ?: JSONObject.NULL)
+                put("observedAt", row.observedAt)
+                put("smsRecordId", row.smsRecordId ?: JSONObject.NULL)
+                put("note", row.note)
+            })
+        }
+    }.toString()
+
+    private fun bankSmsRecordsJson(records: List<BankSmsRecord>): String = JSONArray().apply {
+        records.take(500).forEach { record ->
+            put(JSONObject().apply {
+                put("id", record.id)
+                put("fingerprint", record.fingerprint)
+                put("sender", record.sender)
+                put("bankId", record.bankId ?: JSONObject.NULL)
+                put("bankName", record.bankName)
+                put("kind", record.kind.name)
+                put("amount", record.amount ?: JSONObject.NULL)
+                put("amountUnit", record.amountUnit.name)
+                put("transactionAt", record.transactionAt ?: JSONObject.NULL)
+                put("receivedAt", record.receivedAt)
+                put("lastFourDigits", record.lastFourDigits ?: JSONObject.NULL)
+                put("maskedAccountNumber", record.maskedAccountNumber ?: JSONObject.NULL)
+                put("reference", record.reference ?: JSONObject.NULL)
+                put("reportedBalance", record.reportedBalance ?: JSONObject.NULL)
+                put("availableBalance", record.availableBalance ?: JSONObject.NULL)
+                put("blockedBalance", record.blockedBalance ?: JSONObject.NULL)
+                put("confidence", record.confidence.name)
+                put("status", record.status.name)
+                put("rawText", record.rawText)
+                put("matchedBankAccountId", record.matchedBankAccountId ?: JSONObject.NULL)
+                put("linkedFinanceEntryId", record.linkedFinanceEntryId ?: JSONObject.NULL)
+                put("linkedTransferId", record.linkedTransferId ?: JSONObject.NULL)
+                put("reversalOfEntryId", record.reversalOfEntryId ?: JSONObject.NULL)
+                put("note", record.note)
+            })
+        }
+    }.toString()
+
     private fun encryptValue(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
