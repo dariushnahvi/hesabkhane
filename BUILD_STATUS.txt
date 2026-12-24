@@ -1,6 +1,7 @@
-HesabKhane 1.4.0 (versionCode 16)
+HesabKhane 1.4.1 (versionCode 17)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
+Launcher icon: supplied family artwork, adaptive + round launcher resources; generated from checked-in Base64 source during preBuild.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
