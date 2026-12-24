@@ -295,7 +295,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
-                Text("حساب‌خانه · نسخهٔ ۱٫۳٫۱",fontSize=11.sp,color=RoutineMuted)
+                Text("حساب‌خانه · نسخهٔ ۱٫۴٫۰",fontSize=11.sp,color=RoutineMuted)
             }
         }
         item {
@@ -463,133 +463,136 @@ fun WelcomeLoginScreen(
     pinEnabled:Boolean,
     error:String?,
     onUnlock:(String)->Unit,
-    onEnter:()->Unit,
     onSetupPin:()->Unit,
     familyName:String="خانوادهٔ ما",
     biometricEnabled:Boolean=false,
     onBiometricUnlock:()->Unit={}
 ) {
     var pin by rememberSaveable { mutableStateOf("") }
+    var showPinEntry by rememberSaveable { mutableStateOf(!biometricEnabled) }
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-    androidx.compose.material3.MaterialTheme(
-        colorScheme=if (dark) androidx.compose.material3.darkColorScheme(
-            primary=Color(0xFF83B8EA), onPrimary=Color(0xFF10243B),
-            background=Color(0xFF0F1724), surface=Color(0xFF1A2638), onSurface=Color(0xFFEAF1FA)
-        ) else androidx.compose.material3.lightColorScheme(
-            primary=Color(0xFF17385F), onPrimary=Color.White,
-            background=Color(0xFFF3F6FB), surface=Color.White, onSurface=Color(0xFF17263A)
-        )
-    ) {
-        Column(
-            modifier=Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
-            horizontalAlignment=Alignment.CenterHorizontally
+        androidx.compose.material3.MaterialTheme(
+            colorScheme=if (dark) androidx.compose.material3.darkColorScheme(
+                primary=Color(0xFF8BC9AE), onPrimary=Color(0xFF10251E),
+                background=Color(0xFF101F1B), surface=Color(0xFF1C3029), onSurface=Color(0xFFEAF2ED)
+            ) else androidx.compose.material3.lightColorScheme(
+                primary=Color(0xFF174F45), onPrimary=Color.White,
+                background=Color(0xFFF6F4ED), surface=Color.White, onSurface=Color(0xFF1D302A)
+            )
         ) {
-            LazyColumn(
-                modifier=Modifier.fillMaxSize(),
-                contentPadding=PaddingValues(start=20.dp,top=22.dp,end=20.dp,bottom=28.dp),
-                verticalArrangement=Arrangement.spacedBy(14.dp),
+            Column(
+                modifier=Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
                 horizontalAlignment=Alignment.CenterHorizontally
             ) {
-                item {
-                    androidx.compose.foundation.layout.Box(
-                        modifier=Modifier.fillMaxWidth().height(350.dp).clip(RoundedCornerShape(28.dp))
-                    ) {
-                        Image(
-                            painter=painterResource(id=R.drawable.login_portrait),
-                            contentDescription="تصویر صفحهٔ ورود حساب‌خانه",
-                            modifier=Modifier.fillMaxSize(),
-                            contentScale=ContentScale.Crop
-                        )
+                LazyColumn(
+                    modifier=Modifier.fillMaxSize(),
+                    contentPadding=PaddingValues(start=18.dp,top=18.dp,end=18.dp,bottom=28.dp),
+                    verticalArrangement=Arrangement.spacedBy(14.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally
+                ) {
+                    item {
                         androidx.compose.foundation.layout.Box(
-                            modifier=Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    colors=listOf(Color.Transparent,Color(0x990E241B)),
-                                    startY=130f
+                            modifier=Modifier.fillMaxWidth().height(198.dp).clip(RoundedCornerShape(26.dp))
+                        ) {
+                            Image(
+                                painter=painterResource(id=R.drawable.login_portrait),
+                                contentDescription="عکس خانوادگی صفحهٔ ورود حساب‌خانه",
+                                modifier=Modifier.fillMaxSize(),
+                                contentScale=ContentScale.Crop
+                            )
+                            androidx.compose.foundation.layout.Box(
+                                modifier=Modifier.fillMaxSize().background(
+                                    Brush.verticalGradient(
+                                        colors=listOf(Color.Transparent,Color(0xB0102B23)),
+                                        startY=100f
+                                    )
                                 )
                             )
-                        )
-                        Column(
-                            modifier=Modifier.align(Alignment.BottomStart).padding(20.dp),
-                            verticalArrangement=Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text("حساب‌خانه",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)
-                            Text("مدیریت مالی شخصی، ساده و مطمئن",color=Color.White.copy(alpha=.9f),fontSize=12.sp)
+                            Column(
+                                modifier=Modifier.align(Alignment.BottomStart).padding(18.dp),
+                                verticalArrangement=Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("حساب‌خانه",color=Color.White,fontSize=27.sp,fontWeight=FontWeight.Bold)
+                                Text("مدیریت مالی خانواده، با خیال آسوده",color=Color.White.copy(alpha=.94f),fontSize=12.sp)
+                            }
                         }
                     }
-                }
-                item {
-                    Card(
-                        modifier=Modifier.fillMaxWidth(),
-                        colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape=RoundedCornerShape(24.dp),
-                        elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
-                    ) {
-                        Column(
-                            modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=22.dp),
-                            horizontalAlignment=Alignment.CenterHorizontally,
-                            verticalArrangement=Arrangement.spacedBy(11.dp)
+                    item {
+                        Card(
+                            modifier=Modifier.fillMaxWidth(),
+                            colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+                            shape=RoundedCornerShape(24.dp),
+                            elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
                         ) {
-                            Text("به حساب‌خانه خوش آمدید",fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color(0xFF202A26))
-                            Text("فضای خانوادگی: " + familyName,fontSize=12.sp,color=RoutineMuted)
-                            Text("دفتر مالی شما برای یک شروع منظم‌تر",fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center)
-                            androidx.compose.material3.HorizontalDivider(
-                                modifier=Modifier.fillMaxWidth(.35f),
-                                color=Color(0xFFD8B66C),
-                                thickness=2.dp
-                            )
-                            Text("تقدیم به دوست عزیز و مهربانم",fontSize=13.sp,color=Color(0xFF6D746F))
-                            Text("دکتر سید علی نحوی",fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color(0xFF176B55))
-                            androidx.compose.material3.HorizontalDivider(
-                                modifier=Modifier.fillMaxWidth(),
-                                color=Color(0xFFE9EEEA)
-                            )
-                            if(pinEnabled) {
-                                Text("برای ورود، رمز PIN خود را وارد کنید.",fontSize=12.sp,color=RoutineMuted)
-                                OutlinedTextField(
-                                    value=pin,
-                                    onValueChange={pin=it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩' }.take(12)},
-                                    label={Text("رمز ورود")},
-                                    singleLine=true,
-                                    modifier=Modifier.fillMaxWidth(),
-                                    visualTransformation=PasswordVisualTransformation(),
-                                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword)
+                            Column(
+                                modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=22.dp),
+                                horizontalAlignment=Alignment.CenterHorizontally,
+                                verticalArrangement=Arrangement.spacedBy(11.dp)
+                            ) {
+                                Text("خوش آمدید",fontSize=21.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
+                                Text("فضای خانوادگی: " + familyName,fontSize=12.sp,color=RoutineMuted)
+                                Text("اطلاعات مالی شما روی همین دستگاه نگه‌داری می‌شود.",
+                                    fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center)
+                                androidx.compose.material3.HorizontalDivider(
+                                    modifier=Modifier.fillMaxWidth(.32f),
+                                    color=Color(0xFFB7CFBE),
+                                    thickness=2.dp
                                 )
-                                if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp,textAlign=TextAlign.Center)
-                                Button(
-                                    onClick={onUnlock(MoneyFormat.normalizeDigits(pin))},
-                                    enabled=pin.isNotBlank(),
-                                    modifier=Modifier.fillMaxWidth()
-                                ) { Text("ورود امن به حساب‌خانه") }
-                                if(biometricEnabled) {
-                                    OutlinedButton(onClick=onBiometricUnlock,modifier=Modifier.fillMaxWidth()) {
-                                        Text("ورود با اثر انگشت")
+                                if (pinEnabled) {
+                                    if (biometricEnabled) {
+                                        Button(
+                                            onClick=onBiometricUnlock,
+                                            modifier=Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("ورود با اثر انگشت",fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+                                        }
+                                        TextButton(onClick={showPinEntry=!showPinEntry}) {
+                                            Text(if(showPinEntry) "بستن ورود با PIN" else "ورود با PIN")
+                                        }
+                                    } else {
+                                        Text("برای ورود امن، PIN خود را وارد کنید.",fontSize=12.sp,color=RoutineMuted)
                                     }
-                                }
-                            } else {
-                                Text(
-                                    "اطلاعات مالی شما روی همین دستگاه نگه‌داری می‌شود.",
-                                    fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center
-                                )
-                                Button(onClick=onEnter,modifier=Modifier.fillMaxWidth()) {
-                                    Text("ورود به حساب‌خانه")
-                                }
-                                TextButton(onClick=onSetupPin) {
-                                    Text("پیش از ورود، قفل PIN تنظیم کنم")
+                                    if (showPinEntry || !biometricEnabled) {
+                                        OutlinedTextField(
+                                            value=pin,
+                                            onValueChange={pin=it.filter { ch ->
+                                                ch.isDigit() || ch in '۰'..'۹' || ch in '٠'..'٩'
+                                            }.take(12)},
+                                            label={Text("PIN ورود")},
+                                            singleLine=true,
+                                            modifier=Modifier.fillMaxWidth(),
+                                            visualTransformation=PasswordVisualTransformation(),
+                                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword)
+                                        )
+                                        Button(
+                                            onClick={onUnlock(MoneyFormat.normalizeDigits(pin))},
+                                            enabled=pin.isNotBlank(),
+                                            modifier=Modifier.fillMaxWidth()
+                                        ) { Text("ورود امن به حساب‌خانه") }
+                                    }
+                                    if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp,textAlign=TextAlign.Center)
+                                } else {
+                                    Text(
+                                        "برای فعال‌شدن ورود با اثر انگشت، ابتدا یک PIN پشتیبان بسازید.",
+                                        fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center
+                                    )
+                                    Button(onClick=onSetupPin,modifier=Modifier.fillMaxWidth()) {
+                                        Text("راه‌اندازی قفل امن")
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                item {
-                    Text(
-                        "حریم خصوصی شما مهم است؛ داده‌های مالی به‌صورت محلی و رمزگذاری‌شده نگه‌داری می‌شوند.",
-                        color=RoutineMuted,fontSize=10.sp,textAlign=TextAlign.Center,
-                        modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp)
-                    )
+                    item {
+                        Text(
+                            "اثر انگشت توسط اندروید بررسی می‌شود؛ حساب‌خانه تصویر یا دادهٔ اثر انگشت شما را دریافت نمی‌کند.",
+                            color=RoutineMuted,fontSize=10.sp,textAlign=TextAlign.Center,
+                            modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp)
+                        )
+                    }
                 }
             }
         }
-    }
     }
 }
