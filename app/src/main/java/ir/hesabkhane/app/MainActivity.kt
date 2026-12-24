@@ -136,9 +136,9 @@ class MainActivity : ComponentActivity() {
 
     private fun sanitizeCrashMessage(message: String?): String? {
         val safe = message
-            ?.replace(Regex("""(?i)(token|password|pin|sms|message|body)\\s*[=:]\\s*[^,;\\s]+"""), "$1=[redacted]")
-            ?.replace(Regex("""\\b\\d{4,}\\b"""), "[digits]")
-            ?.replace(Regex("""[\\r\\n\\t]+"""), " ")
+            ?.replace(Regex("""(?i)(token|password|pin|sms|message|body)\s*[=:]\s*[^,;\s]+"""), "$1=[redacted]")
+            ?.replace(Regex("""\b\d{4,}\b"""), "[digits]")
+            ?.replace(Regex("""[\r\n\t]+"""), " ")
             ?.trim()
             ?.take(240)
         return safe?.takeIf(String::isNotBlank)
