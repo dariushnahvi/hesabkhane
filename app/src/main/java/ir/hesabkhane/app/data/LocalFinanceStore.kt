@@ -22,27 +22,25 @@ object LocalFinanceStore {
 
     fun loadEntries(context: Context): List<FinanceEntry> {
         val raw = readValue(context, "entries")
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.getJSONObject(index)
-                    add(
-                        FinanceEntry(
-                            id = item.optString("id"),
-                            title = item.optString("title"),
-                            amount = item.optLong("amount"),
-                            isIncome = item.optBoolean("income"),
-                            category = item.optString("category", "متفرقه"),
-                            createdAt = item.optLong("createdAt"),
-                            accountId = item.optString("accountId", "cash-default"),
-                            installmentPlanId = if (item.isNull("installmentPlanId")) null
-                                else item.optString("installmentPlanId").takeIf(String::isNotBlank)
-                        )
+        val array = JSONArray(raw)
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(
+                    FinanceEntry(
+                        id = item.optString("id"),
+                        title = item.optString("title"),
+                        amount = item.optLong("amount"),
+                        isIncome = item.optBoolean("income"),
+                        category = item.optString("category", "متفرقه"),
+                        createdAt = item.optLong("createdAt"),
+                        accountId = item.optString("accountId", "cash-default"),
+                        installmentPlanId = if (item.isNull("installmentPlanId")) null
+                            else item.optString("installmentPlanId").takeIf(String::isNotBlank)
                     )
-                }
+                )
             }
-        }.getOrDefault(emptyList())
+        }
     }
 
     fun saveEntries(context: Context, entries: List<FinanceEntry>) {
@@ -64,23 +62,21 @@ object LocalFinanceStore {
 
     fun loadGoals(context: Context): List<SavingGoal> {
         val raw = readValue(context, "goals")
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.getJSONObject(index)
-                    add(
-                        SavingGoal(
-                            id = item.optString("id"),
-                            title = item.optString("title"),
-                            targetAmount = item.optLong("targetAmount"),
-                            savedAmount = item.optLong("savedAmount"),
-                            accountId = item.optString("accountId", "cash-default")
-                        )
+        val array = JSONArray(raw)
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(
+                    SavingGoal(
+                        id = item.optString("id"),
+                        title = item.optString("title"),
+                        targetAmount = item.optLong("targetAmount"),
+                        savedAmount = item.optLong("savedAmount"),
+                        accountId = item.optString("accountId", "cash-default")
                     )
-                }
+                )
             }
-        }.getOrDefault(emptyList())
+        }
     }
 
     fun saveGoals(context: Context, goals: List<SavingGoal>) {
@@ -99,23 +95,21 @@ object LocalFinanceStore {
 
     fun loadAccounts(context: Context): List<FinanceAccount> {
         val raw = readValue(context, "accounts")
-        val loaded = runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.getJSONObject(index)
-                    add(
-                        FinanceAccount(
-                            id = item.optString("id"),
-                            name = item.optString("name"),
-                            type = item.optString("type", "cash"),
-                            openingBalance = item.optLong("openingBalance"),
-                            createdAt = item.optLong("createdAt")
-                        )
+        val array = JSONArray(raw)
+        val loaded = buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(
+                    FinanceAccount(
+                        id = item.optString("id"),
+                        name = item.optString("name"),
+                        type = item.optString("type", "cash"),
+                        openingBalance = item.optLong("openingBalance"),
+                        createdAt = item.optLong("createdAt")
                     )
-                }
+                )
             }
-        }.getOrDefault(emptyList())
+        }
         return if (loaded.isEmpty()) listOf(
             FinanceAccount("cash-default", "کیف پول اصلی", "cash", 0L, 0L)
         ) else loaded
@@ -280,10 +274,11 @@ object LocalFinanceStore {
         writeValue(context,"bills",array.toString())
     }
 
-    fun loadCustomCategories(context:Context):List<String> = runCatching {
+    fun loadCustomCategories(context:Context):List<String> {
         val array=JSONArray(readValue(context,"customCategories"))
-        buildList { for(i in 0 until array.length()) add(array.optString(i)) }.filter{it.isNotBlank()}.distinct()
-    }.getOrDefault(emptyList())
+        return buildList { for(i in 0 until array.length()) add(array.optString(i)) }
+            .filter{it.isNotBlank()}.distinct()
+    }
 
     fun saveCustomCategories(context:Context,categories:List<String>) {
         val array=JSONArray()
@@ -292,8 +287,8 @@ object LocalFinanceStore {
     }
 
     fun loadUserSettings(context:Context):UserSettings {
-        val item=runCatching { JSONObject(readValue(context,"userSettings")) }.getOrNull()
-        if(item==null) {
+        val item=JSONObject(readValue(context,"userSettings"))
+        if(item.length()==0) {
             val defaults=UserSettings()
             saveUserSettings(context,defaults)
             return defaults
@@ -455,8 +450,8 @@ object LocalFinanceStore {
     }
 
     fun loadBankSmsSettings(context: Context): BankSmsSettings {
-        val item=runCatching { JSONObject(readValue(context,"bankSmsSettings")) }.getOrNull()
-        if(item==null) {
+        val item=JSONObject(readValue(context,"bankSmsSettings"))
+        if(item.length()==0) {
             val defaults=BankSmsSettings()
             saveBankSmsSettings(context,defaults)
             return defaults
@@ -716,14 +711,19 @@ object LocalFinanceStore {
 
     private fun <T> readArray(context: Context, key: String, mapper: (JSONObject) -> T): List<T> {
         val raw = readValue(context, key)
-        return runCatching {
+        return try {
             val array = JSONArray(raw)
             buildList {
                 for (index in 0 until array.length()) {
                     add(mapper(array.getJSONObject(index)))
                 }
             }
-        }.getOrDefault(emptyList())
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "Local data section '$key' could not be decoded. Stored data was preserved.",
+                error
+            )
+        }
     }
 
     private fun readValue(context: Context, key: String): String {
@@ -732,7 +732,8 @@ object LocalFinanceStore {
         preferences.getString(secureKey, null)?.let { return decryptValue(it) }
 
         // One-time migration: encrypt any data written by versions before 0.5.0.
-        val legacyValue = preferences.getString(key, "[]") ?: "[]"
+        val defaultValue = if (key == "userSettings" || key == "bankSmsSettings") "{}" else "[]"
+        val legacyValue = preferences.getString(key, defaultValue) ?: defaultValue
         val migrated = preferences.edit()
             .putString(secureKey, encryptValue(legacyValue))
             .remove(key)
