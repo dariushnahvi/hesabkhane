@@ -580,10 +580,19 @@ fun HesabKhaneApp(
     fun markInstallmentPaid(plan: InstallmentPlan) {
         val index = installments.indexOfFirst { it.id == plan.id }
         if (index < 0) return
-        val paymentAmount = (plan.totalAmount - plan.paidAmount)
+        val currentPlan = installments[index]
+        if (currentPlan.paidPeriods != plan.paidPeriods ||
+            currentPlan.paidAmount != plan.paidAmount ||
+            currentPlan.nextDueAt != plan.nextDueAt ||
+            currentPlan.paidPeriods >= currentPlan.totalPeriods) {
+            message = "وضعیت این قسط قبلاً تغییر کرده است؛ فهرست را دوباره بررسی کن."
+            return
+        }
+        val planToPay = currentPlan
+        val paymentAmount = (planToPay.totalAmount - planToPay.paidAmount)
             .coerceAtLeast(0L)
-            .coerceAtMost(plan.installmentAmount)
-        val paymentAccount = accounts.firstOrNull { it.id == plan.accountId }
+            .coerceAtMost(planToPay.installmentAmount)
+        val paymentAccount = accounts.firstOrNull { it.id == planToPay.accountId }
         if (paymentAmount <= 0L || paymentAccount == null) {
             message = "اطلاعات مبلغ یا حساب پرداخت این قسط معتبر نیست."
             return
@@ -595,20 +604,20 @@ fun HesabKhaneApp(
         }
         val paymentEntry = FinanceEntry(
             id = UUID.randomUUID().toString(),
-            title = "پرداخت قسط: ${plan.title}",
+            title = "پرداخت قسط: ${planToPay.title}",
             amount = paymentAmount,
             isIncome = false,
             category = "قسط و بدهی",
             createdAt = System.currentTimeMillis(),
             accountId = paymentAccount.id,
-            installmentPlanId = plan.id
+            installmentPlanId = planToPay.id
         )
         val nextEntries = listOf(paymentEntry) + entries
-        val updated = plan.copy(
-            paidPeriods = (plan.paidPeriods + 1).coerceAtMost(plan.totalPeriods),
-            paidAmount = plan.paidAmount + paymentAmount,
+        val updated = planToPay.copy(
+            paidPeriods = (planToPay.paidPeriods + 1).coerceAtMost(planToPay.totalPeriods),
+            paidAmount = planToPay.paidAmount + paymentAmount,
             nextDueAt = Calendar.getInstance().apply {
-                timeInMillis = plan.nextDueAt
+                timeInMillis = planToPay.nextDueAt
                 add(Calendar.MONTH, 1)
             }.timeInMillis
         )
@@ -623,7 +632,7 @@ fun HesabKhaneApp(
         entries.addAll(nextEntries)
         installments.clear()
         installments.addAll(nextInstallments)
-        InstallmentReminder.cancel(context, plan.id)
+        InstallmentReminder.cancel(context, planToPay.id)
         if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
             InstallmentReminder.schedule(context, updated)
         }
@@ -675,20 +684,28 @@ fun HesabKhaneApp(
     }
 
     fun registerRecurring(rule:RecurringTransaction) {
-        val account=accounts.firstOrNull{it.id==rule.accountId}
+        val ruleIndex=recurringRules.indexOfFirst{it.id==rule.id}
+        val currentRule=recurringRules.getOrNull(ruleIndex)
+        if(currentRule==null || !currentRule.active ||
+            currentRule.nextDueAt!=rule.nextDueAt ||
+            currentRule.nextDueAt>System.currentTimeMillis()) {
+            message="این نوبت قبلاً ثبت شده یا هنوز سررسید نشده است."
+            return
+        }
+        val safeRule=currentRule
+        val account=accounts.firstOrNull{it.id==safeRule.accountId}
         if(account==null) { message="حساب این قاعده پیدا نشد."; return }
-        if(!rule.isIncome) {
+        if(!safeRule.isIncome) {
             val available=calculateAccountBalance(account,entries,transfers)
-            if(rule.amount>available) { message="موجودی حساب برای ثبت این هزینه کافی نیست."; return }
+            if(safeRule.amount>available) { message="موجودی حساب برای ثبت این هزینه کافی نیست."; return }
         }
         val nextEntries = listOf(FinanceEntry(
-            id=UUID.randomUUID().toString(),title=rule.title,amount=rule.amount,isIncome=rule.isIncome,
-            category=rule.category,createdAt=rule.nextDueAt,accountId=rule.accountId
+            id=UUID.randomUUID().toString(),title=safeRule.title,amount=safeRule.amount,isIncome=safeRule.isIncome,
+            category=safeRule.category,createdAt=safeRule.nextDueAt,accountId=safeRule.accountId
         )) + entries
-        val next=Calendar.getInstance().apply { timeInMillis=rule.nextDueAt; add(Calendar.DAY_OF_MONTH,rule.intervalDays) }.timeInMillis
+        val next=Calendar.getInstance().apply { timeInMillis=safeRule.nextDueAt; add(Calendar.DAY_OF_MONTH,safeRule.intervalDays) }.timeInMillis
         val nextRules=recurringRules.toMutableList()
-        val index=nextRules.indexOfFirst{it.id==rule.id}
-        if(index>=0) nextRules[index]=rule.copy(nextDueAt=next)
+        nextRules[ruleIndex]=safeRule.copy(nextDueAt=next)
         try {
             LocalFinanceStore.saveEntriesAndRecurring(context,nextEntries,nextRules)
         } catch (_: Exception) {
@@ -718,23 +735,30 @@ fun HesabKhaneApp(
     }
 
     fun payBill(bill:BillReminder) {
-        val account=accounts.firstOrNull{it.id==bill.accountId}
+        val index=bills.indexOfFirst{it.id==bill.id}
+        val currentBill=bills.getOrNull(index)
+        if(currentBill==null || currentBill.paid ||
+            currentBill.dueAt!=bill.dueAt || currentBill.snoozedUntil!=bill.snoozedUntil) {
+            message="این قبض قبلاً پرداخت یا به‌روزرسانی شده است؛ فهرست را دوباره بررسی کن."
+            return
+        }
+        val billToPay=currentBill
+        val account=accounts.firstOrNull{it.id==billToPay.accountId}
         if(account==null) { message="حساب پرداخت این قبض پیدا نشد."; return }
         val available=calculateAccountBalance(account,entries,transfers)
-        if(bill.amount>available) { message="موجودی حساب برای پرداخت این قبض کافی نیست."; return }
-        val nextEntries = if (bill.amount > 0L) {
-            listOf(FinanceEntry(UUID.randomUUID().toString(),bill.title,bill.amount,false,
-                bill.category,System.currentTimeMillis(),bill.accountId)) + entries
+        if(billToPay.amount>available) { message="موجودی حساب برای پرداخت این قبض کافی نیست."; return }
+        val nextEntries = if (billToPay.amount > 0L) {
+            listOf(FinanceEntry(UUID.randomUUID().toString(),billToPay.title,billToPay.amount,false,
+                billToPay.category,System.currentTimeMillis(),billToPay.accountId)) + entries
         } else entries.toList()
-        val nextBill=if(bill.repeatMonthly) {
-            var next=Calendar.getInstance().apply { timeInMillis=bill.dueAt; add(Calendar.MONTH,1) }.timeInMillis
+        val nextBill=if(billToPay.repeatMonthly) {
+            var next=Calendar.getInstance().apply { timeInMillis=billToPay.dueAt; add(Calendar.MONTH,1) }.timeInMillis
             while(next<=System.currentTimeMillis()) {
                 next=Calendar.getInstance().apply { timeInMillis=next; add(Calendar.MONTH,1) }.timeInMillis
             }
-            bill.copy(dueAt=next,paid=false,snoozedUntil=0L)
-        } else bill.copy(paid=true,snoozedUntil=0L)
+            billToPay.copy(dueAt=next,paid=false,snoozedUntil=0L)
+        } else billToPay.copy(paid=true,snoozedUntil=0L)
         val nextBills=bills.toMutableList()
-        val index=nextBills.indexOfFirst{it.id==bill.id}
         if(index>=0) nextBills[index]=nextBill else {
             message="یادآور قبض پیدا نشد؛ پرداخت ثبت نشد."
             return
@@ -749,9 +773,9 @@ fun HesabKhaneApp(
         entries.addAll(nextEntries)
         bills.clear()
         bills.addAll(nextBills)
-        BillReminderScheduler.cancel(context,bill.id)
+        BillReminderScheduler.cancel(context,billToPay.id)
         if(remindersEnabled&&!nextBill.paid) BillReminderScheduler.schedule(context,nextBill)
-        message=if(bill.amount==0L)"قبض بدون مبلغ به‌عنوان پرداخت‌شده ثبت شد." else "پرداخت قبض در دفتر هزینه‌ها ثبت شد."
+        message=if(billToPay.amount==0L)"قبض بدون مبلغ به‌عنوان پرداخت‌شده ثبت شد." else "پرداخت قبض در دفتر هزینه‌ها ثبت شد."
     }
 
     fun snoozeBill(bill:BillReminder) {
