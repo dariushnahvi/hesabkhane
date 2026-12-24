@@ -256,6 +256,10 @@ fun HesabKhaneApp(
         val linkedPlanId = previous?.installmentPlanId
         val nextInstallments = installments.toMutableList()
         if (linkedPlanId != null) {
+            val linkedPrevious = previous ?: run {
+                message = "تراکنش پرداخت قسط پیدا نشد."
+                return
+            }
             if (entry.isIncome || entry.installmentPlanId != linkedPlanId) {
                 message = "تراکنش پرداخت قسط باید به‌صورت هزینه باقی بماند."
                 return
@@ -266,7 +270,7 @@ fun HesabKhaneApp(
                 return
             }
             val plan = nextInstallments[planIndex]
-            val adjustedPaidAmount = plan.paidAmount - previous.amount + entry.amount
+            val adjustedPaidAmount = plan.paidAmount - linkedPrevious.amount + entry.amount
             if (adjustedPaidAmount !in 0L..plan.totalAmount) {
                 message = "مبلغ پرداخت‌های ثبت‌شده نمی‌تواند از مبلغ کل قسط بیشتر شود."
                 return
@@ -277,7 +281,7 @@ fun HesabKhaneApp(
                 return
             }
             val currentAvailable = calculateAccountBalance(targetAccount, entries, transfers)
-            val availableWithOldPayment = if (previous.accountId == entry.accountId) currentAvailable + previous.amount else currentAvailable
+            val availableWithOldPayment = if (linkedPrevious.accountId == entry.accountId) currentAvailable + linkedPrevious.amount else currentAvailable
             if (entry.amount > availableWithOldPayment) {
                 message = "موجودی حساب برای اصلاح این پرداخت کافی نیست."
                 return
