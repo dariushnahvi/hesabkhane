@@ -1,7 +1,7 @@
-HesabKhane 1.4.2 (versionCode 18)
+HesabKhane 1.5.0 (versionCode 19)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
-Launcher and splash artwork: supplied family image, adaptive + round launcher resources and splash background share the same generated WebP asset.
+Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
@@ -57,8 +57,17 @@ Permissions and distribution:
 - App does not request the default SMS role.
 
 Startup diagnostics:
-- Uncaught runtime failures are recorded locally as exception class names and stack frames only; exception messages, SMS bodies and finance values are excluded.
-- On the next launch, a diagnostic screen allows the user to copy the report or retry startup. The report remains on device until the user retries.
+- Uncaught runtime failures are recorded locally with exception class, stack frames and a privacy-filtered technical message.
+- Long digit sequences and common sensitive key/value fields are redacted; SMS bodies and finance records are never read by the crash reporter.
+- Welcome photo decoding is guarded and falls back to a green brand panel rather than crashing the login screen.
+- On the next launch, a diagnostic screen allows the user to copy the report or retry startup.
+
+Data integrity and transaction consistency:
+- Corrupt encrypted JSON is no longer silently converted into an empty collection; the original encrypted preference is left untouched and a diagnostic error is raised.
+- Installment payment/edit/delete, bill payment, recurring registration, savings-goal deposit/withdrawal/deletion, bank SMS registration, ATM/internal transfers and bank-balance reconciliation use a single encrypted SharedPreferences commit for linked records.
+- Refund/reversal messages are held for manual review; amount/date alone are not considered sufficient proof to edit an existing expense.
+- Batch inbox import reads existing bank records once, de-duplicates the batch in memory and writes once.
+- Live SMS broadcasts are processed on a dedicated single-thread executor using goAsync/finish instead of doing encryption and storage on the broadcast main thread.
 
 First-run flow:
 - The welcome screen uses the supplied family photo in a wide 16:9 frame; PIN setup is required before entry and a supported enrolled fingerprint is prompted automatically.

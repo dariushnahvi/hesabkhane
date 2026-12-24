@@ -11,6 +11,7 @@ import android.telephony.SmsMessage
 import android.content.BroadcastReceiver
 import android.util.Log
 import java.util.UUID
+import java.util.concurrent.Executors
 
 object BankSmsProcessor {
     @Synchronized
@@ -33,6 +34,34 @@ object BankSmsProcessor {
         val record = parsed.record.copy(matchedBankAccountId = matched)
         LocalFinanceStore.saveBankSmsRecords(context, listOf(record) + current)
         return record
+    }
+
+    /**
+     * Imports a batch with one read of the existing queue and one encrypted write.
+     * The fingerprint set also removes duplicates within the incoming batch.
+     */
+    @Synchronized
+    fun importMessages(context: Context, messages: List<Triple<String, String, Long>>): Int {
+        if (messages.isEmpty()) return 0
+        val profiles = LocalFinanceStore.loadBankProfiles(context)
+        val current = LocalFinanceStore.loadBankSmsRecords(context)
+        val seen = current.mapTo(mutableSetOf()) { it.fingerprint }
+        val links = LocalFinanceStore.loadBankAccountLinks(context)
+        val cards = LocalFinanceStore.loadBankCards(context)
+        val added = messages.mapNotNull { (sender, body, receivedAt) ->
+            val safeBody = body.take(6000)
+            val parsed = BankSmsParser.parse(sender, safeBody, receivedAt, profiles)
+            if (!parsed.keepInAssistant || !seen.add(parsed.record.fingerprint)) {
+                null
+            } else {
+                val matched = BankAccountMatcher.match(parsed.record, links, cards)
+                parsed.record.copy(matchedBankAccountId = matched)
+            }
+        }
+        if (added.isNotEmpty()) {
+            LocalFinanceStore.saveBankSmsRecords(context, added + current)
+        }
+        return added.size
     }
 
     fun reclassifySuspiciousRecords(context: Context): BankSmsCleanupResult {
@@ -107,6 +136,12 @@ object BankSmsProcessor {
     }
 
     fun recordBankBalance(context: Context, record: BankSmsRecord, link: BankAccountLink, amountUnit: BankSmsUnit): String? {
+        val currentRecord=LocalFinanceStore.loadBankSmsRecords(context).firstOrNull{it.id==record.id}
+            ?: return "رکورد پیامک دیگر وجود ندارد."
+        if(currentRecord.status==BankSmsStatus.REGISTERED) return "این پیامک قبلاً ثبت شده است."
+        if(currentRecord.fingerprint!=record.fingerprint || currentRecord.status!=record.status) {
+            return "وضعیت پیامک تغییر کرده است؛ فهرست را دوباره بررسی کن."
+        }
         val observedAt = record.transactionAt ?: record.receivedAt
         if (link.lastReconciledAt != null && observedAt < link.lastReconciledAt) {
             return "این پیامک قدیمی‌تر از آخرین موجودی ثبت‌شده است؛ موجودی حساب تغییر نکرد."
@@ -127,15 +162,21 @@ object BankSmsProcessor {
         val index = links.indexOfFirst { it.id == link.id }
         if (index < 0) return "حساب بانکی متصل پیدا نشد."
         links[index] = updated
-        LocalFinanceStore.saveBankAccountLinks(context, links)
         val history = BankBalanceHistory(
             id = UUID.randomUUID().toString(), bankAccountId = link.id,
             reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
             observedAt = observedAt, smsRecordId = record.id, note = "به‌روزرسانی از پیامک بانکی"
         )
-        LocalFinanceStore.saveBankBalanceHistory(context, listOf(history) + LocalFinanceStore.loadBankBalanceHistory(context))
-        updateRecord(context, record.copy(status = BankSmsStatus.REGISTERED, matchedBankAccountId = link.id,
-            note = "موجودی بانکی به‌روزرسانی شد؛ ماندهٔ دفتر دست‌نخورده باقی ماند."))
+        val nextHistory = listOf(history) + LocalFinanceStore.loadBankBalanceHistory(context)
+        val currentRecords = LocalFinanceStore.loadBankSmsRecords(context)
+        val nextRecords = currentRecords.map { row ->
+            if (row.id == record.id) row.copy(
+                status = BankSmsStatus.REGISTERED,
+                matchedBankAccountId = link.id,
+                note = "موجودی بانکی به‌روزرسانی شد؛ ماندهٔ دفتر دست‌نخورده باقی ماند."
+            ) else row
+        }
+        LocalFinanceStore.saveBankReconciliationState(context, links, nextHistory, nextRecords)
         return null
     }
 }
@@ -185,7 +226,7 @@ object SmsInboxRepository {
         check(hasReadPermission(context)) { "برای خواندن صندوق پیامک، مجوز READ_SMS لازم است." }
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
-        var imported = 0
+        val batch = mutableListOf<Triple<String, String, Long>>()
         val cursor: Cursor? = context.contentResolver.query(
             uri, projection, null, null, Telephony.Sms.DATE + " DESC LIMIT " + limit.coerceIn(1, 500)
         )
@@ -197,11 +238,10 @@ object SmsInboxRepository {
                 val sender = if (addressIndex >= 0) rows.getString(addressIndex).orEmpty() else ""
                 val body = if (bodyIndex >= 0) rows.getString(bodyIndex).orEmpty() else ""
                 val received = if (dateIndex >= 0) rows.getLong(dateIndex) else System.currentTimeMillis()
-                if (body.isNotBlank() && BankSmsProcessor.importMessage(context, sender, body, received) != null) {
-                    imported++
-                }
+                if (body.isNotBlank()) batch += Triple(sender, body, received)
             }
         }
+        val imported = BankSmsProcessor.importMessages(context, batch)
         val settings = LocalFinanceStore.loadBankSmsSettings(context)
         LocalFinanceStore.saveBankSmsSettings(context, settings.copy(lastInboxScanAt = System.currentTimeMillis(), lastInboxCount = imported))
         return imported
@@ -216,18 +256,35 @@ class SmsTransactionReviewViewModel(private val context: Context) {
         BankSmsProcessor.importMessage(context, sender, body, timestamp)
 }
 
+private object BankSmsWorker {
+    val executor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "HesabKhane-SMS").apply { isDaemon = true }
+    }
+}
+
 class BankSmsBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val settings = LocalFinanceStore.loadBankSmsSettings(context)
-        if (!settings.liveReceiveEnabled || !SmsInboxRepository.hasReceivePermission(context)) return
-        val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }.getOrNull() ?: return
-        if (messages.isEmpty()) return
-        val sender = messages.firstOrNull()?.originatingAddress.orEmpty()
-        val body = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
-        val timestamp = messages.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
-        if (body.isNotBlank()) {
-            runCatching { BankSmsProcessor.importMessage(context, sender, body, timestamp) }
-                .onFailure { Log.w("HesabKhaneSms", "Unable to store incoming bank message") }
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        BankSmsWorker.executor.execute {
+            try {
+                val settings = LocalFinanceStore.loadBankSmsSettings(appContext)
+                if (!settings.liveReceiveEnabled || !SmsInboxRepository.hasReceivePermission(appContext)) return@execute
+                val messages = runCatching {
+                    Telephony.Sms.Intents.getMessagesFromIntent(intent)
+                }.getOrNull() ?: return@execute
+                if (messages.isEmpty()) return@execute
+                val sender = messages.firstOrNull()?.originatingAddress.orEmpty()
+                val body = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
+                val timestamp = messages.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
+                if (body.isNotBlank()) {
+                    BankSmsProcessor.importMessage(appContext, sender, body, timestamp)
+                }
+            } catch (_: Exception) {
+                Log.w("HesabKhaneSms", "Unable to store incoming bank message")
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }
