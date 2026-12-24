@@ -136,6 +136,12 @@ object BankSmsProcessor {
     }
 
     fun recordBankBalance(context: Context, record: BankSmsRecord, link: BankAccountLink, amountUnit: BankSmsUnit): String? {
+        val currentRecord=LocalFinanceStore.loadBankSmsRecords(context).firstOrNull{it.id==record.id}
+            ?: return "رکورد پیامک دیگر وجود ندارد."
+        if(currentRecord.status==BankSmsStatus.REGISTERED) return "این پیامک قبلاً ثبت شده است."
+        if(currentRecord.fingerprint!=record.fingerprint || currentRecord.status!=record.status) {
+            return "وضعیت پیامک تغییر کرده است؛ فهرست را دوباره بررسی کن."
+        }
         val observedAt = record.transactionAt ?: record.receivedAt
         if (link.lastReconciledAt != null && observedAt < link.lastReconciledAt) {
             return "این پیامک قدیمی‌تر از آخرین موجودی ثبت‌شده است؛ موجودی حساب تغییر نکرد."
