@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         while (current != null && depth < 5) {
             val cause = current ?: break
             appendLine(if (depth == 0) cause.javaClass.name else "Caused by: ${cause.javaClass.name}")
+            sanitizeCrashMessage(cause.message)?.let { appendLine("Message: $it") }
             cause.stackTrace.take(32).forEach { frame ->
                 append("  at ")
                 append(frame.className)
@@ -132,6 +133,16 @@ class MainActivity : ComponentActivity() {
             depth++
         }
     }.take(MAX_CRASH_REPORT_CHARS)
+
+    private fun sanitizeCrashMessage(message: String?): String? {
+        val safe = message
+            ?.replace(Regex("""(?i)(token|password|pin|sms|message|body)\\s*[=:]\\s*[^,;\\s]+"""), "$1=[redacted]")
+            ?.replace(Regex("""\\b\\d{4,}\\b"""), "[digits]")
+            ?.replace(Regex("""[\\r\\n\\t]+"""), " ")
+            ?.trim()
+            ?.take(240)
+        return safe?.takeIf(String::isNotBlank)
+    }
 
     companion object {
         private const val CRASH_REPORT_FILE = "hesabkhane_last_crash.txt"
@@ -159,7 +170,7 @@ private fun StartupCrashReportScreen(
                     style = MaterialTheme.typography.titleLarge
                 )
                 Text(
-                    "برای پیدا کردن علت، گزارش فنی زیر ذخیره شده است. این گزارش فقط نوع خطا و مسیر فنی کد را شامل می‌شود؛ متن پیامک‌ها و اطلاعات تراکنش‌ها در آن قرار نمی‌گیرد.",
+                    "برای پیدا کردن علت، گزارش فنی زیر ذخیره شده است. این گزارش نوع خطا، پیام فنی پالایش‌شده و مسیر کد را نشان می‌دهد. رشته‌های عددی بلند و فیلدهای حساس حذف می‌شوند؛ متن پیامک و اطلاعات تراکنش ذخیره نمی‌شود.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Box(
