@@ -760,6 +760,27 @@ object LocalFinanceStore {
      * Each value is encrypted before the editor is committed, so an interrupted
      * multi-record operation cannot leave only half of its logical state written.
      */
+    fun saveGoalsAndTransfers(
+        context: Context,
+        goals: List<SavingGoal>,
+        transfers: List<AccountTransfer>
+    ) = writeValues(context, mapOf(
+        "goals" to goalsJson(goals),
+        "transfers" to transfersJson(transfers)
+    ))
+
+    private fun goalsJson(goals: List<SavingGoal>): String = JSONArray().apply {
+        goals.forEach { goal ->
+            put(JSONObject().apply {
+                put("id", goal.id)
+                put("title", goal.title)
+                put("targetAmount", goal.targetAmount)
+                put("savedAmount", goal.savedAmount)
+                put("accountId", goal.accountId)
+            })
+        }
+    }.toString()
+
     fun saveEntriesAndInstallments(
         context: Context,
         entries: List<FinanceEntry>,
