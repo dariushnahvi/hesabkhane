@@ -156,15 +156,21 @@ object BankSmsProcessor {
         val index = links.indexOfFirst { it.id == link.id }
         if (index < 0) return "حساب بانکی متصل پیدا نشد."
         links[index] = updated
-        LocalFinanceStore.saveBankAccountLinks(context, links)
         val history = BankBalanceHistory(
             id = UUID.randomUUID().toString(), bankAccountId = link.id,
             reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
             observedAt = observedAt, smsRecordId = record.id, note = "به‌روزرسانی از پیامک بانکی"
         )
-        LocalFinanceStore.saveBankBalanceHistory(context, listOf(history) + LocalFinanceStore.loadBankBalanceHistory(context))
-        updateRecord(context, record.copy(status = BankSmsStatus.REGISTERED, matchedBankAccountId = link.id,
-            note = "موجودی بانکی به‌روزرسانی شد؛ ماندهٔ دفتر دست‌نخورده باقی ماند."))
+        val nextHistory = listOf(history) + LocalFinanceStore.loadBankBalanceHistory(context)
+        val currentRecords = LocalFinanceStore.loadBankSmsRecords(context)
+        val nextRecords = currentRecords.map { row ->
+            if (row.id == record.id) row.copy(
+                status = BankSmsStatus.REGISTERED,
+                matchedBankAccountId = link.id,
+                note = "موجودی بانکی به‌روزرسانی شد؛ ماندهٔ دفتر دست‌نخورده باقی ماند."
+            ) else row
+        }
+        LocalFinanceStore.saveBankReconciliationState(context, links, nextHistory, nextRecords)
         return null
     }
 }
