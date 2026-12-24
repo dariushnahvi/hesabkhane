@@ -1,7 +1,7 @@
-HesabKhane 1.4.1 (versionCode 17)
+HesabKhane 1.4.2 (versionCode 18)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
-Launcher icon: supplied family artwork, adaptive + round launcher resources; generated from checked-in Base64 source during preBuild.
+Launcher and splash artwork: supplied family image, adaptive + round launcher resources and splash background share the same generated WebP asset.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
@@ -55,6 +55,10 @@ Permissions and distribution:
 - READ_SMS and RECEIVE_SMS are declared but optional at runtime. Direct SMS functions may require Google Play restricted-permission declaration/review. Share remains available without those permissions.
 - USE_BIOMETRIC and USE_FINGERPRINT are declared for optional Android system fingerprint prompt.
 - App does not request the default SMS role.
+
+Startup diagnostics:
+- Uncaught runtime failures are recorded locally as exception class names and stack frames only; exception messages, SMS bodies and finance values are excluded.
+- On the next launch, a diagnostic screen allows the user to copy the report or retry startup. The report remains on device until the user retries.
 
 First-run flow:
 - The welcome screen uses the supplied family photo in a wide 16:9 frame; PIN setup is required before entry and a supported enrolled fingerprint is prompted automatically.
