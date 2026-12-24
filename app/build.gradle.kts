@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -16,7 +18,7 @@ val releaseSigningConfigured = listOf(
 
 val launcherIconBase64File = layout.projectDirectory.file("src/main/launcher-icon/ic_launcher_artwork.webp.base64")
 val generatedLauncherIconRes = layout.buildDirectory.dir("generated/launcher-icon-res")
-val generateLauncherIcon by tasks.registering {
+val generateLauncherIcon = tasks.register("generateLauncherIcon") {
     inputs.file(launcherIconBase64File)
     outputs.file(generatedLauncherIconRes.map { it.file("drawable-nodpi/ic_launcher_artwork.webp") })
     doLast {
@@ -24,7 +26,7 @@ val generateLauncherIcon by tasks.registering {
             .file("drawable-nodpi/ic_launcher_artwork.webp").asFile
         iconOutput.parentFile.mkdirs()
         iconOutput.writeBytes(
-            java.util.Base64.getDecoder().decode(launcherIconBase64File.asFile.readText().trim())
+            Base64.getDecoder().decode(launcherIconBase64File.asFile.readText().trim())
         )
     }
 }
@@ -71,7 +73,7 @@ android {
     }
 }
 
-android.sourceSets.getByName("main").res.srcDir(generatedLauncherIconRes)
+android.sourceSets.getByName("main").res.directories.add(generatedLauncherIconRes.get().asFile)
 tasks.named("preBuild").configure {
     dependsOn(generateLauncherIcon)
 }
