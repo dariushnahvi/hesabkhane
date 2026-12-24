@@ -1484,16 +1484,21 @@ fun HesabKhaneApp(
                             onEdit = { editingInstallmentId = it.id; showInstallmentDialog = true },
                             onMarkPaid = { markInstallmentPaid(it) },
                             onDelete = {
-                                InstallmentReminder.cancel(context, it.id)
-                                entries.indices.forEach { entryIndex ->
-                                    if (entries[entryIndex].installmentPlanId == it.id) {
-                                        entries[entryIndex] = entries[entryIndex].copy(installmentPlanId = null)
-                                    }
+                                val nextEntries = entries.map { entry ->
+                                    if (entry.installmentPlanId == it.id) entry.copy(installmentPlanId = null) else entry
                                 }
-                                LocalFinanceStore.saveEntries(context, entries)
-                                installments.remove(it)
-                                LocalFinanceStore.saveInstallments(context, installments)
-                                message = "برنامهٔ قسط حذف شد؛ هزینه‌های پرداخت‌شده در دفتر باقی ماندند."
+                                val nextInstallments = installments.filterNot { plan -> plan.id == it.id }
+                                try {
+                                    LocalFinanceStore.saveEntriesAndInstallments(context, nextEntries, nextInstallments)
+                                    entries.clear()
+                                    entries.addAll(nextEntries)
+                                    installments.clear()
+                                    installments.addAll(nextInstallments)
+                                    InstallmentReminder.cancel(context, it.id)
+                                    message = "برنامهٔ قسط حذف شد؛ هزینه‌های پرداخت‌شده در دفتر باقی ماندند."
+                                } catch (_: Exception) {
+                                    message = "حذف برنامهٔ قسط ذخیره نشد؛ اطلاعات قبلی حفظ شد."
+                                }
                             },
                             onEnableReminders = { requestReminders() }
                         )
