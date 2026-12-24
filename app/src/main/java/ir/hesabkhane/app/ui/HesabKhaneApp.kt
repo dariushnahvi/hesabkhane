@@ -895,33 +895,14 @@ fun HesabKhaneApp(
         val transactionAt=record.transactionAt ?: record.receivedAt
         val normalizedRecord=record.copy(matchedBankAccountId=link.id)
         if(record.kind in setOf(BankSmsKind.REFUND,BankSmsKind.REVERSAL)) {
-            val candidates=entries.filter {
-                !it.isIncome && it.accountId==financeAccount.id && it.createdAt<=transactionAt &&
-                    it.amount>=amount && (transactionAt-it.createdAt)<=90L*24L*60L*60L*1000L
-            }
-            if(candidates.size!=1) {
-                BankSmsProcessor.updateRecord(context,normalizedRecord.copy(
-                    status=BankSmsStatus.SUSPICIOUS,
-                    note=if(candidates.isEmpty()) "هزینهٔ اصلی برای برگشت پیدا نشد؛ ثبت خودکار انجام نشد."
-                        else "چند هزینهٔ احتمالی پیدا شد؛ اتصال دستی به هزینهٔ اصلی لازم است."
-                ))
-                refreshBankSmsData()
-                message="برگشت وجه به هزینهٔ اصلی با اطمینان کافی متصل نشد؛ هیچ درآمدی ثبت نشد."
-                return
-            }
-            val original=candidates.single()
-            val remainder=original.amount-amount
-            if(remainder>0L) {
-                val index=entries.indexOfFirst{it.id==original.id}
-                if(index>=0) entries[index]=original.copy(amount=remainder)
-            } else entries.removeAll{it.id==original.id}
-            LocalFinanceStore.saveEntries(context,entries)
+            // Amount and date alone are not a safe link to an original expense.
+            // Keep the bank message pending manual review instead of editing an unrelated expense.
             BankSmsProcessor.updateRecord(context,normalizedRecord.copy(
-                status=BankSmsStatus.REGISTERED,reversalOfEntryId=original.id,
-                note="به هزینهٔ اصلی متصل شد؛ مبلغ هزینه به اندازهٔ برگشت وجه اصلاح شد."
+                status=BankSmsStatus.SUSPICIOUS,
+                note="برگشت وجه شناسایی شد؛ اتصال خودکار فقط با مرجع یکتای قابل‌تطبیق ایمن است. هزینهٔ اصلی تغییر نکرد."
             ))
             refreshBankSmsData()
-            message="برگشت وجه به هزینهٔ اصلی متصل و مبلغ هزینه اصلاح شد؛ درآمد ساختگی ثبت نشد."
+            message="برگشت وجه برای بررسی دستی نگه داشته شد؛ هیچ هزینه یا درآمدی خودکار تغییر نکرد."
             return
         }
         if(record.kind==BankSmsKind.ATM_WITHDRAWAL && atmToWallet) {
@@ -930,10 +911,21 @@ fun HesabKhaneApp(
             val ledgerBefore=calculateAccountBalance(financeAccount,entries,transfers)
             val transfer=AccountTransfer(UUID.randomUUID().toString(),financeAccount.id,destination.id,amount,
                 "برداشت خودپرداز و انتقال به کیف پول",transactionAt)
-            transfers.add(0,transfer)
-            LocalFinanceStore.saveTransfers(context,transfers)
-            BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
-                linkedTransferId=transfer.id,note="برداشت نقدی به کیف پول منتقل شد."))
+            val nextTransfers=listOf(transfer)+transfers
+            val nextRecords=LocalFinanceStore.loadBankSmsRecords(context).map { row ->
+                if(row.id==record.id) normalizedRecord.copy(
+                    status=BankSmsStatus.REGISTERED,linkedTransferId=transfer.id,
+                    note="برداشت نقدی به کیف پول منتقل شد."
+                ) else row
+            }
+            try {
+                LocalFinanceStore.saveTransfersAndBankSmsRecords(context,nextTransfers,nextRecords)
+            } catch (_: Exception) {
+                message="انتقال خودپرداز ذخیره نشد؛ حساب‌ها و وضعیت پیامک تغییر نکرد."
+                return
+            }
+            transfers.clear()
+            transfers.addAll(nextTransfers)
             refreshBankSmsData()
             message=if(amount>ledgerBefore)
                 "انتقال واقعی به کیف پول ثبت شد؛ دفتر پیش از آن موجودی کافی نداشت و مغایرت قابل تطبیق است."
@@ -959,10 +951,22 @@ fun HesabKhaneApp(
         }
         val entry=FinanceEntry(UUID.randomUUID().toString(),"پیامک بانکی: $category",amount,isIncome,category,
             transactionAt,financeAccount.id)
-        entries.add(0,entry)
-        LocalFinanceStore.saveEntries(context,entries)
-        BankSmsProcessor.updateRecord(context,normalizedRecord.copy(status=BankSmsStatus.REGISTERED,
-            linkedFinanceEntryId=entry.id,note="پس از تأیید کاربر در دفتر مالی ثبت شد."))
+        val nextEntries=listOf(entry)+entries
+        val nextRecords=LocalFinanceStore.loadBankSmsRecords(context).map { row ->
+            if(row.id==record.id) normalizedRecord.copy(
+                status=BankSmsStatus.REGISTERED,
+                linkedFinanceEntryId=entry.id,
+                note="پس از تأیید کاربر در دفتر مالی ثبت شد."
+            ) else row
+        }
+        try {
+            LocalFinanceStore.saveEntriesAndBankSmsRecords(context,nextEntries,nextRecords)
+        } catch (_: Exception) {
+            message="ثبت تراکنش بانکی ذخیره نشد؛ وضعیت قبلی حفظ شد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
         refreshBankSmsData()
         message=if(ledgerWasInsufficient)
             "تراکنش واقعی پس از تأیید ثبت شد؛ دفتر پیش از آن موجودی کافی نداشت و مغایرت قابل تطبیق است."
@@ -981,8 +985,7 @@ fun HesabKhaneApp(
         val transfer=AccountTransfer(UUID.randomUUID().toString(),sourceLink.financeAccountId,
             destinationLink.financeAccountId,pair.amountToman,"انتقال داخلی تطبیق‌شده از پیامک‌های بانکی",
             maxOf(pair.outgoing.transactionAt?:pair.outgoing.receivedAt,pair.incoming.transactionAt?:pair.incoming.receivedAt))
-        transfers.add(0,transfer)
-        LocalFinanceStore.saveTransfers(context,transfers)
+        val nextTransfers=listOf(transfer)+transfers
         val rows=LocalFinanceStore.loadBankSmsRecords(context).map { record ->
             if(record.id==pair.outgoing.id||record.id==pair.incoming.id) record.copy(
                 status=BankSmsStatus.REGISTERED,linkedTransferId=transfer.id,
@@ -990,7 +993,14 @@ fun HesabKhaneApp(
                 note="در قالب یک انتقال داخلی واحد ثبت شد."
             ) else record
         }
-        LocalFinanceStore.saveBankSmsRecords(context,rows)
+        try {
+            LocalFinanceStore.saveTransfersAndBankSmsRecords(context,nextTransfers,rows)
+        } catch (_: Exception) {
+            message="انتقال داخلی ذخیره نشد؛ پیامک‌ها و ماندهٔ حساب‌ها تغییر نکردند."
+            return
+        }
+        transfers.clear()
+        transfers.addAll(nextTransfers)
         refreshBankSmsData()
         message=if(pair.amountToman>ledgerBefore)
             "انتقال داخلی واقعی ثبت شد؛ ماندهٔ دفتر مبدأ پیش از آن کافی نبود و مغایرت قابل تطبیق است."
@@ -1000,14 +1010,28 @@ fun HesabKhaneApp(
     fun applyBankBalanceAdjustment(link:BankAccountLink,difference:Long) {
         val account=accounts.firstOrNull{it.id==link.financeAccountId}
         if(account==null||difference==0L) { message="حساب برای اصلاح مغایرت پیدا نشد."; return }
+        if(difference==Long.MIN_VALUE) {
+            message="مقدار مغایرت خارج از محدودهٔ قابل ثبت است."
+            return
+        }
         val entry=FinanceEntry(UUID.randomUUID().toString(),
             "اصلاح مغایرت موجودی بانکی: " + link.accountTitle,kotlin.math.abs(difference),
             difference>0L,"اصلاح موجودی بانکی",System.currentTimeMillis(),account.id)
-        entries.add(0,entry)
-        LocalFinanceStore.saveEntries(context,entries)
-        val index=bankAccountLinks.indexOfFirst{it.id==link.id}
-        if(index>=0) bankAccountLinks[index]=bankAccountLinks[index].copy(lastReconciledAt=System.currentTimeMillis())
-        LocalFinanceStore.saveBankAccountLinks(context,bankAccountLinks)
+        val nextEntries=listOf(entry)+entries
+        val nextLinks=bankAccountLinks.toMutableList()
+        val index=nextLinks.indexOfFirst{it.id==link.id}
+        if(index<0) { message="اتصال حساب بانکی پیدا نشد؛ اصلاح ذخیره نشد."; return }
+        nextLinks[index]=nextLinks[index].copy(lastReconciledAt=System.currentTimeMillis())
+        try {
+            LocalFinanceStore.saveEntriesAndBankAccountLinks(context,nextEntries,nextLinks)
+        } catch (_: Exception) {
+            message="اصلاح مغایرت ذخیره نشد؛ ماندهٔ قبلی حفظ شد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        bankAccountLinks.clear()
+        bankAccountLinks.addAll(nextLinks)
         pendingBankAdjustment=null
         message="رویداد اصلاح مغایرت در دفتر ثبت شد."
     }
