@@ -249,17 +249,23 @@ fun HesabKhaneApp(
 
     fun saveEntry(entry: FinanceEntry) {
         val previous = entries.firstOrNull { it.id == entry.id }
-        if (previous?.installmentPlanId != null) {
-            if (entry.isIncome || entry.installmentPlanId != previous.installmentPlanId) {
+        val nextEntries = entries.toMutableList()
+        val entryIndex = nextEntries.indexOfFirst { it.id == entry.id }
+        if (entryIndex >= 0) nextEntries[entryIndex] = entry else nextEntries.add(0, entry)
+
+        val linkedPlanId = previous?.installmentPlanId
+        val nextInstallments = installments.toMutableList()
+        if (linkedPlanId != null) {
+            if (entry.isIncome || entry.installmentPlanId != linkedPlanId) {
                 message = "تراکنش پرداخت قسط باید به‌صورت هزینه باقی بماند."
                 return
             }
-            val planIndex = installments.indexOfFirst { it.id == previous.installmentPlanId }
+            val planIndex = nextInstallments.indexOfFirst { it.id == linkedPlanId }
             if (planIndex < 0) {
                 message = "برنامهٔ قسط مربوط به این تراکنش پیدا نشد."
                 return
             }
-            val plan = installments[planIndex]
+            val plan = nextInstallments[planIndex]
             val adjustedPaidAmount = plan.paidAmount - previous.amount + entry.amount
             if (adjustedPaidAmount !in 0L..plan.totalAmount) {
                 message = "مبلغ پرداخت‌های ثبت‌شده نمی‌تواند از مبلغ کل قسط بیشتر شود."
@@ -271,30 +277,44 @@ fun HesabKhaneApp(
                 return
             }
             val currentAvailable = calculateAccountBalance(targetAccount, entries, transfers)
-            val availableWithOldPayment = if (previous.accountId == entry.accountId) {
-                currentAvailable + previous.amount
-            } else currentAvailable
+            val availableWithOldPayment = if (previous.accountId == entry.accountId) currentAvailable + previous.amount else currentAvailable
             if (entry.amount > availableWithOldPayment) {
                 message = "موجودی حساب برای اصلاح این پرداخت کافی نیست."
                 return
             }
-            installments[planIndex] = plan.copy(paidAmount = adjustedPaidAmount)
-            LocalFinanceStore.saveInstallments(context, installments)
+            nextInstallments[planIndex] = plan.copy(paidAmount = adjustedPaidAmount)
         }
-        val index = entries.indexOfFirst { it.id == entry.id }
-        if (index >= 0) entries[index] = entry else entries.add(0, entry)
-        LocalFinanceStore.saveEntries(context, entries)
+
+        try {
+            if (linkedPlanId != null) {
+                LocalFinanceStore.saveEntriesAndInstallments(context, nextEntries, nextInstallments)
+            } else {
+                LocalFinanceStore.saveEntries(context, nextEntries)
+            }
+        } catch (_: Exception) {
+            message = "ذخیرهٔ تراکنش کامل نشد؛ اطلاعات قبلی دست‌نخورده باقی ماند."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        if (linkedPlanId != null) {
+            installments.clear()
+            installments.addAll(nextInstallments)
+        }
         editingEntryId = null
         showEntryDialog = false
         message = "تراکنش ذخیره شد."
     }
 
     fun deleteEntry(entry: FinanceEntry) {
+        val nextEntries = entries.filterNot { it.id == entry.id }
+        val nextInstallments = installments.toMutableList()
+        var changedPlan: InstallmentPlan? = null
         if (entry.installmentPlanId != null) {
-            val planIndex = installments.indexOfFirst { it.id == entry.installmentPlanId }
+            val planIndex = nextInstallments.indexOfFirst { it.id == entry.installmentPlanId }
             if (planIndex >= 0) {
-                val plan = installments[planIndex]
-                val updated = plan.copy(
+                val plan = nextInstallments[planIndex]
+                changedPlan = plan.copy(
                     paidPeriods = (plan.paidPeriods - 1).coerceAtLeast(0),
                     paidAmount = (plan.paidAmount - entry.amount).coerceAtLeast(0L),
                     nextDueAt = Calendar.getInstance().apply {
@@ -302,16 +322,29 @@ fun HesabKhaneApp(
                         add(Calendar.MONTH, -1)
                     }.timeInMillis
                 )
-                installments[planIndex] = updated
-                LocalFinanceStore.saveInstallments(context, installments)
-                InstallmentReminder.cancel(context, plan.id)
-                if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
-                    InstallmentReminder.schedule(context, updated)
-                }
+                nextInstallments[planIndex] = changedPlan!!
             }
         }
-        entries.removeAll { it.id == entry.id }
-        LocalFinanceStore.saveEntries(context, entries)
+        try {
+            if (changedPlan != null) {
+                LocalFinanceStore.saveEntriesAndInstallments(context, nextEntries, nextInstallments)
+            } else {
+                LocalFinanceStore.saveEntries(context, nextEntries)
+            }
+        } catch (_: Exception) {
+            message = "حذف تراکنش ذخیره نشد؛ اطلاعات قبلی حفظ شد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        if (changedPlan != null) {
+            installments.clear()
+            installments.addAll(nextInstallments)
+            InstallmentReminder.cancel(context, changedPlan!!.id)
+            if (remindersEnabled && changedPlan!!.paidPeriods < changedPlan!!.totalPeriods) {
+                InstallmentReminder.schedule(context, changedPlan!!)
+            }
+        }
         message = "تراکنش حذف شد."
     }
 
@@ -549,8 +582,7 @@ fun HesabKhaneApp(
             accountId = paymentAccount.id,
             installmentPlanId = plan.id
         )
-        entries.add(0, paymentEntry)
-        LocalFinanceStore.saveEntries(context, entries)
+        val nextEntries = listOf(paymentEntry) + entries
         val updated = plan.copy(
             paidPeriods = (plan.paidPeriods + 1).coerceAtMost(plan.totalPeriods),
             paidAmount = plan.paidAmount + paymentAmount,
@@ -559,8 +591,17 @@ fun HesabKhaneApp(
                 add(Calendar.MONTH, 1)
             }.timeInMillis
         )
-        installments[index] = updated
-        LocalFinanceStore.saveInstallments(context, installments)
+        val nextInstallments = installments.toMutableList().apply { this[index] = updated }
+        try {
+            LocalFinanceStore.saveEntriesAndInstallments(context, nextEntries, nextInstallments)
+        } catch (_: Exception) {
+            message = "پرداخت قسط ذخیره نشد؛ موجودی و وضعیت قسط تغییر نکرد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        installments.clear()
+        installments.addAll(nextInstallments)
         InstallmentReminder.cancel(context, plan.id)
         if (remindersEnabled && updated.paidPeriods < updated.totalPeriods) {
             InstallmentReminder.schedule(context, updated)
@@ -619,15 +660,24 @@ fun HesabKhaneApp(
             val available=calculateAccountBalance(account,entries,transfers)
             if(rule.amount>available) { message="موجودی حساب برای ثبت این هزینه کافی نیست."; return }
         }
-        entries.add(0,FinanceEntry(
+        val nextEntries = listOf(FinanceEntry(
             id=UUID.randomUUID().toString(),title=rule.title,amount=rule.amount,isIncome=rule.isIncome,
             category=rule.category,createdAt=rule.nextDueAt,accountId=rule.accountId
-        ))
-        LocalFinanceStore.saveEntries(context,entries)
+        )) + entries
         val next=Calendar.getInstance().apply { timeInMillis=rule.nextDueAt; add(Calendar.DAY_OF_MONTH,rule.intervalDays) }.timeInMillis
-        val index=recurringRules.indexOfFirst{it.id==rule.id}
-        if(index>=0) recurringRules[index]=rule.copy(nextDueAt=next)
-        LocalFinanceStore.saveRecurringTransactions(context,recurringRules)
+        val nextRules=recurringRules.toMutableList()
+        val index=nextRules.indexOfFirst{it.id==rule.id}
+        if(index>=0) nextRules[index]=rule.copy(nextDueAt=next)
+        try {
+            LocalFinanceStore.saveEntriesAndRecurring(context,nextEntries,nextRules)
+        } catch (_: Exception) {
+            message="ثبت این نوبت کامل نشد؛ سررسید قبلی حفظ شد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        recurringRules.clear()
+        recurringRules.addAll(nextRules)
         message="این نوبت با تاریخ سررسید در دفتر ثبت شد."
     }
 
@@ -651,11 +701,10 @@ fun HesabKhaneApp(
         if(account==null) { message="حساب پرداخت این قبض پیدا نشد."; return }
         val available=calculateAccountBalance(account,entries,transfers)
         if(bill.amount>available) { message="موجودی حساب برای پرداخت این قبض کافی نیست."; return }
-        if(bill.amount>0L) {
-            entries.add(0,FinanceEntry(UUID.randomUUID().toString(),bill.title,bill.amount,false,
-                bill.category,System.currentTimeMillis(),bill.accountId))
-            LocalFinanceStore.saveEntries(context,entries)
-        }
+        val nextEntries = if (bill.amount > 0L) {
+            listOf(FinanceEntry(UUID.randomUUID().toString(),bill.title,bill.amount,false,
+                bill.category,System.currentTimeMillis(),bill.accountId)) + entries
+        } else entries.toList()
         val nextBill=if(bill.repeatMonthly) {
             var next=Calendar.getInstance().apply { timeInMillis=bill.dueAt; add(Calendar.MONTH,1) }.timeInMillis
             while(next<=System.currentTimeMillis()) {
@@ -663,9 +712,22 @@ fun HesabKhaneApp(
             }
             bill.copy(dueAt=next,paid=false,snoozedUntil=0L)
         } else bill.copy(paid=true,snoozedUntil=0L)
-        val index=bills.indexOfFirst{it.id==bill.id}
-        if(index>=0) bills[index]=nextBill
-        LocalFinanceStore.saveBillReminders(context,bills)
+        val nextBills=bills.toMutableList()
+        val index=nextBills.indexOfFirst{it.id==bill.id}
+        if(index>=0) nextBills[index]=nextBill else {
+            message="یادآور قبض پیدا نشد؛ پرداخت ثبت نشد."
+            return
+        }
+        try {
+            LocalFinanceStore.saveEntriesAndBills(context,nextEntries,nextBills)
+        } catch (_: Exception) {
+            message="پرداخت قبض ذخیره نشد؛ وضعیت قبلی حفظ شد."
+            return
+        }
+        entries.clear()
+        entries.addAll(nextEntries)
+        bills.clear()
+        bills.addAll(nextBills)
         BillReminderScheduler.cancel(context,bill.id)
         if(remindersEnabled&&!nextBill.paid) BillReminderScheduler.schedule(context,nextBill)
         message=if(bill.amount==0L)"قبض بدون مبلغ به‌عنوان پرداخت‌شده ثبت شد." else "پرداخت قبض در دفتر هزینه‌ها ثبت شد."
