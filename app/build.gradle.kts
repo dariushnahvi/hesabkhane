@@ -73,7 +73,7 @@ android {
     }
 }
 
-android.sourceSets.getByName("main").res.directories.add(generatedLauncherIconRes.get().asFile)
+android.sourceSets.getByName("main").res.directories.add(generatedLauncherIconRes.get().asFile.absolutePath)
 tasks.named("preBuild").configure {
     dependsOn(generateLauncherIcon)
 }
