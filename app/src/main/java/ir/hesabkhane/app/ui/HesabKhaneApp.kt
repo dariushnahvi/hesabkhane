@@ -162,9 +162,17 @@ fun HesabKhaneApp(
     var showPinSetupDialog by rememberSaveable { mutableStateOf(false) }
     var showPinRemoveDialog by rememberSaveable { mutableStateOf(false) }
     var showSmsPermissionDisclosure by rememberSaveable { mutableStateOf(false) }
+    var smsInboxScanInProgress by remember { mutableStateOf(false) }
     var pendingBankAdjustment by remember { mutableStateOf<Pair<BankAccountLink,Long>?>(null) }
     var pinConfigured by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
-    var biometricEnabled by remember { mutableStateOf(PinSecurity.isBiometricEnabled(context)) }
+    var biometricEnabled by remember {
+        mutableStateOf(
+            PinSecurity.isBiometricEnabled(context) ||
+                (PinSecurity.isConfigured(context) && FingerprintAuthenticator.isAvailable(context) &&
+                    !PinSecurity.hasBiometricPreference(context))
+        )
+    }
+    var biometricPromptAttempted by rememberSaveable { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(PinSecurity.isConfigured(context)) }
     var hasEntered by rememberSaveable { mutableStateOf(false) }
     var pinError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -947,9 +955,16 @@ fun HesabKhaneApp(
             message="مجوز خواندن صندوق پیامک داده نشده است؛ می‌توانی همچنان از Share استفاده کنی."
             return
         }
-        runCatching { withContext(Dispatchers.IO) { SmsInboxRepository.scanLatest(context,500) } }
-            .onSuccess { count->refreshBankSmsData();message="$count پیامک بانکی مرتبط به دستیار اضافه شد." }
-            .onFailure { message=it.message?:"خواندن صندوق پیامک ناموفق بود." }
+        smsInboxScanInProgress = true
+        try {
+            val count = withContext(Dispatchers.IO) { SmsInboxRepository.scanLatest(context,500) }
+            refreshBankSmsData()
+            message = "$count پیامک بانکی مرتبط از ۵۰۰ پیامک اخیر تحلیل شد."
+        } catch (error: Exception) {
+            message = error.message ?: "خواندن صندوق پیامک ناموفق بود."
+        } finally {
+            smsInboxScanInProgress = false
+        }
     }
 
     suspend fun refreshRates() {
@@ -1020,6 +1035,7 @@ fun HesabKhaneApp(
             readGranted -> "خواندن صندوق پیامک فعال شد؛ دریافت زنده فعال نشد."
             else -> "دسترسی پیامک داده نشد؛ ورود با Share همچنان فعال است."
         }
+        if (readGranted) scope.launch { scanBankInbox() }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1051,10 +1067,55 @@ fun HesabKhaneApp(
     DisposableEffect(context,pinConfigured) {
         val lifecycle=ProcessLifecycleOwner.get().lifecycle
         val observer=LifecycleEventObserver { _, event ->
-            if(event==Lifecycle.Event.ON_STOP && PinSecurity.isConfigured(context)) isLocked=true
+            if(event==Lifecycle.Event.ON_STOP && PinSecurity.isConfigured(context)) {
+                isLocked=true
+                biometricPromptAttempted=false
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(pinConfigured) {
+        if (pinConfigured && FingerprintAuthenticator.isAvailable(context) &&
+            !PinSecurity.hasBiometricPreference(context)) {
+            PinSecurity.setBiometricEnabled(context,true)
+            biometricEnabled=true
+        }
+    }
+
+    LaunchedEffect(hasEntered,isLocked,biometricEnabled) {
+        if (pinConfigured && biometricEnabled && (!hasEntered || isLocked) &&
+            !biometricPromptAttempted) {
+            biometricPromptAttempted=true
+            val activity=context as? Activity
+            if (activity == null) {
+                pinError="ورود زیست‌سنجی در این صفحه در دسترس نیست؛ PIN را وارد کن."
+            } else {
+                FingerprintAuthenticator.authenticate(
+                    activity,
+                    onSuccess={isLocked=false;hasEntered=true;pinError=null},
+                    onFailure={pinError=it}
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(hasEntered,isLocked) {
+        if (hasEntered && !isLocked) {
+            val prefs = context.getSharedPreferences("hesabkhane_local", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("initial_sms_setup_completed",false)) {
+                if (SmsInboxRepository.hasReadPermission(context)) {
+                    scanBankInbox()
+                }
+                if (!SmsInboxRepository.hasReadPermission(context) ||
+                    !SmsInboxRepository.hasReceivePermission(context)) {
+                    showSmsPermissionDisclosure=true
+                } else {
+                    prefs.edit().putBoolean("initial_sms_setup_completed",true).apply()
+                }
+            }
+        }
     }
 
     LaunchedEffect(sharedSmsText,sharedSmsSender) {
@@ -1423,14 +1484,36 @@ fun HesabKhaneApp(
 
 
     if(showSmsPermissionDisclosure) androidx.compose.material3.AlertDialog(
-        onDismissRequest={showSmsPermissionDisclosure=false},
-        title={Text("اجازهٔ دسترسی به پیامک‌ها")},
-        text={Text("در صورت موافقت، حساب‌خانه برای اسکن پیامک‌های صندوق ورودی و دریافت پیامک‌های جدید مجوزهای READ_SMS و RECEIVE_SMS را درخواست می‌کند. پیامک‌ها فقط روی گوشی پردازش می‌شوند؛ متن رمزهای پویا ذخیره نمی‌شود و هیچ متن پیامکی به سرور ارسال نمی‌شود. این قابلیت اختیاری است و ممکن است برای انتشار در Google Play نیازمند اظهار و تأیید جداگانه باشد. ورود از طریق Share بدون این مجوزها همیشه در دسترس است.")},
+        onDismissRequest={
+            showSmsPermissionDisclosure=false
+            context.getSharedPreferences("hesabkhane_local",Context.MODE_PRIVATE).edit()
+                .putBoolean("initial_sms_setup_completed",true).apply()
+        },
+        title={Text("راه‌اندازی تحلیل پیامک بانکی")},
+        text={Text("برای تحلیل پیامک‌های بانکی، حساب‌خانه می‌تواند با اجازهٔ شما پیامک‌های قبلی را با مجوز READ_SMS بررسی کند و با RECEIVE_SMS پیامک‌های بانکی جدید را دریافت کند. پس از تأیید، ۵۰۰ پیامک دریافتی اخیر به‌صورت محلی تحلیل می‌شوند. متن پیامک‌ها به سرور ارسال نمی‌شود و رمزهای یک‌بارمصرف وارد فهرست دستیار مالی نمی‌شوند. این دسترسی اختیاری است؛ قابلیت اشتراک‌گذاری پیامک بدون آن نیز کار می‌کند.")},
         confirmButton={androidx.compose.material3.TextButton(onClick={
             showSmsPermissionDisclosure=false
+            context.getSharedPreferences("hesabkhane_local",Context.MODE_PRIVATE).edit()
+                .putBoolean("initial_sms_setup_completed",true).apply()
             bankSmsPermissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS,Manifest.permission.RECEIVE_SMS))
-        }){Text("موافقم و ادامه")}},
-        dismissButton={androidx.compose.material3.TextButton(onClick={showSmsPermissionDisclosure=false}){Text("فعلاً نه")}}
+        }){Text("تأیید دسترسی و شروع تحلیل")}},
+        dismissButton={androidx.compose.material3.TextButton(onClick={
+            showSmsPermissionDisclosure=false
+            context.getSharedPreferences("hesabkhane_local",Context.MODE_PRIVATE).edit()
+                .putBoolean("initial_sms_setup_completed",true).apply()
+        }){Text("فعلاً نه")}}
+    )
+
+    if(smsInboxScanInProgress) androidx.compose.material3.AlertDialog(
+        onDismissRequest={},
+        title={Text("تحلیل هوشمند پیامک‌ها")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.CircularProgressIndicator()
+                Text("در حال بررسی ۵۰۰ پیامک دریافتی اخیر هستیم. پردازش فقط روی همین گوشی انجام می‌شود.")
+            }
+        },
+        confirmButton={}
     )
     pendingBankAdjustment?.let { (link,delta) ->
         androidx.compose.material3.AlertDialog(
@@ -1473,8 +1556,18 @@ fun HesabKhaneApp(
             } else {
                 runCatching { PinSecurity.setPin(context,newPin) }
                     .onSuccess {
-                        pinConfigured=true;isLocked=false;hasEntered=true;pinError=null;pinSetupError=null
-                        message="قفل PIN فعال شد."
+                        pinConfigured=true
+                        pinError=null
+                        pinSetupError=null
+                        if (FingerprintAuthenticator.isAvailable(context)) {
+                            PinSecurity.setBiometricEnabled(context,true)
+                            biometricEnabled=true
+                        }
+                        isLocked=true
+                        hasEntered=false
+                        biometricPromptAttempted=false
+                        message=if (biometricEnabled) "قفل امن ساخته شد؛ اکنون با اثر انگشت وارد شو."
+                            else "قفل PIN ساخته شد؛ برای ورود از PIN استفاده کن."
                     }
                     .onFailure { pinSetupError=it.message?:"تنظیم PIN ناموفق بود." }
                 showPinSetupDialog=false
@@ -1498,6 +1591,7 @@ fun HesabKhaneApp(
         familyName=userSettings.familyName,
         biometricEnabled=pinConfigured && biometricEnabled && FingerprintAuthenticator.isAvailable(context),
         onBiometricUnlock={
+            biometricPromptAttempted=true
             val activity=context as? Activity
             if(activity==null) {
                 pinError="ورود با اثر انگشت در این صفحه در دسترس نیست؛ PIN را وارد کن."
@@ -1516,7 +1610,6 @@ fun HesabKhaneApp(
                 pinError=null
             } else pinError=pinFailureMessage(context,"PIN اشتباه است.")
         },
-        onEnter={hasEntered=true},
         onSetupPin={pinSetupError=null;showPinSetupDialog=true}
     )
 

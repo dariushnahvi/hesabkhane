@@ -1,4 +1,4 @@
-HesabKhane 1.3.1 (versionCode 15)
+HesabKhane 1.4.0 (versionCode 16)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Compile SDK / Target SDK: 36
@@ -11,7 +11,7 @@ Compose BOM: 2026.04.01
 Family space and authentication:
 - Local household-space display name is saved inside encrypted local settings.
 - Household label does not create separate member identities, per-member data partitions, accounts or cloud sync.
-- Optional native fingerprint unlock is available on Android 9+ when hardware/enrollment are present.
+- Native fingerprint unlock is the primary entry method on Android 9+ when fingerprint hardware and enrollment are present; PIN remains the secure fallback. The first launch auto-enables it only when no previous biometric opt-out was recorded.
 - PIN remains mandatory as fallback whenever fingerprint unlock is enabled.
 - Android handles fingerprint matching; app stores only the user's opt-in setting.
 
@@ -30,7 +30,7 @@ Capital and market:
 
 Bank SMS assistant:
 - Share text/plain entry point from Android messaging apps; works without READ_SMS.
-- Optional READ_SMS inbox scan and RECEIVE_SMS live receiver after clear consent.
+- After the first successful unlock, the app explains and requests optional READ_SMS inbox scan and RECEIVE_SMS live receiver permissions; following READ_SMS approval, the latest 500 incoming messages are scanned locally.
 - All SMS parsing is local; no SMS body is sent to any server.
 - OTP/security SMS bodies are not persisted; full card numbers are not stored; only last four digits are used.
 - Generic classifier/parser for Persian, Arabic and English digits, Toman/Rial and transaction/balance separation.
@@ -55,6 +55,11 @@ Permissions and distribution:
 - USE_BIOMETRIC and USE_FINGERPRINT are declared for optional Android system fingerprint prompt.
 - App does not request the default SMS role.
 
+First-run flow:
+- The welcome screen uses the supplied family photo in a wide 16:9 frame; PIN setup is required before entry and a supported enrolled fingerprint is prompted automatically.
+- SMS permission disclosure is shown once after first authenticated entry; declining leaves SMS Share import available and users can later revisit the SMS settings screen.
+- A progress dialog is tied to the actual local inbox scan; counts shown after completion come from the scan result.
+
 Build workflow:
 - Debug APK built with clean assembleDebug.
 - APK existence and artifact upload are checked.
@@ -62,6 +67,8 @@ Build workflow:
 - Signed Release APK/AAB requires the four release secrets; keystore is not committed.
 
 Known limitations:
+- Android biometric prompt requires Android 9+ with enrolled fingerprint; other devices use the PIN fallback. Actual behavior still needs physical-device validation.
+- Initial inbox scan is limited to the latest 500 incoming messages. SMS permissions remain optional and Google Play restricted-permission approval is not guaranteed.
 - Fingerprint unlock uses the native Android 9+ prompt; Android 8.1 and lower continue with PIN only.
 - Family-space name is a local profile label, not separate multi-user login.
 - Keyword categorization is heuristic and may need manual correction.
