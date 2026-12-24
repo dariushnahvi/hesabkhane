@@ -481,7 +481,7 @@ fun WelcomeLoginScreen(
         runCatching {
             BitmapFactory.decodeResource(context.resources, R.drawable.login_portrait)
                 ?.asImageBitmap()
-                ?.let(::BitmapPainter)
+                ?.let { bitmap -> BitmapPainter(bitmap) }
         }.getOrNull()
     }
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
