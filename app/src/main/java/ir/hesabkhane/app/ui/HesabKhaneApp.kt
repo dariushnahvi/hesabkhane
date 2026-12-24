@@ -424,23 +424,27 @@ fun HesabKhaneApp(
             message = "موجودی حساب «${source.name}» برای این پس‌انداز کافی نیست."
             return
         }
-        transfers.add(
-            0,
-            AccountTransfer(
-                UUID.randomUUID().toString(),
-                sourceAccountId,
-                savingsAccountId(goalId),
-                amount,
-                "واریز به هدف پس‌انداز: ${goal.title}",
-                System.currentTimeMillis()
-            )
-        )
-        goals[index] = goal.copy(
-            savedAmount = goal.savedAmount + amount,
-            accountId = sourceAccountId
-        )
-        LocalFinanceStore.saveTransfers(context, transfers)
-        LocalFinanceStore.saveGoals(context, goals)
+        val nextTransfers = listOf(AccountTransfer(
+            UUID.randomUUID().toString(),
+            sourceAccountId,
+            savingsAccountId(goalId),
+            amount,
+            "واریز به هدف پس‌انداز: ${goal.title}",
+            System.currentTimeMillis()
+        )) + transfers
+        val nextGoals = goals.toMutableList().apply {
+            this[index] = goal.copy(savedAmount = goal.savedAmount + amount, accountId = sourceAccountId)
+        }
+        try {
+            LocalFinanceStore.saveGoalsAndTransfers(context, nextGoals, nextTransfers)
+        } catch (_: Exception) {
+            message = "واریز به هدف پس‌انداز ذخیره نشد؛ ماندهٔ حساب‌ها تغییر نکرد."
+            return
+        }
+        transfers.clear()
+        transfers.addAll(nextTransfers)
+        goals.clear()
+        goals.addAll(nextGoals)
         contributionGoalId = null
         message = "مبلغ از حساب انتخاب‌شده به پس‌انداز منتقل شد."
     }
@@ -455,20 +459,27 @@ fun HesabKhaneApp(
             message = "مبلغ برداشت یا حساب مقصد معتبر نیست."
             return
         }
-        transfers.add(
-            0,
-            AccountTransfer(
-                UUID.randomUUID().toString(),
-                savingsAccountId(goalId),
-                destinationAccountId,
-                amount,
-                "برداشت از هدف پس‌انداز: ${goal.title}",
-                System.currentTimeMillis()
-            )
-        )
-        goals[index] = goal.copy(savedAmount = (goal.savedAmount - amount).coerceAtLeast(0L))
-        LocalFinanceStore.saveTransfers(context, transfers)
-        LocalFinanceStore.saveGoals(context, goals)
+        val nextTransfers = listOf(AccountTransfer(
+            UUID.randomUUID().toString(),
+            savingsAccountId(goalId),
+            destinationAccountId,
+            amount,
+            "برداشت از هدف پس‌انداز: ${goal.title}",
+            System.currentTimeMillis()
+        )) + transfers
+        val nextGoals = goals.toMutableList().apply {
+            this[index] = goal.copy(savedAmount = (goal.savedAmount - amount).coerceAtLeast(0L))
+        }
+        try {
+            LocalFinanceStore.saveGoalsAndTransfers(context, nextGoals, nextTransfers)
+        } catch (_: Exception) {
+            message = "برداشت از پس‌انداز ذخیره نشد؛ ماندهٔ هدف و حساب مقصد تغییر نکرد."
+            return
+        }
+        transfers.clear()
+        transfers.addAll(nextTransfers)
+        goals.clear()
+        goals.addAll(nextGoals)
         withdrawalGoalId = null
         message = "برداشت از پس‌انداز به حساب مقصد منتقل شد."
     }
@@ -486,12 +497,18 @@ fun HesabKhaneApp(
                 System.currentTimeMillis()
             )
         }
-        if (refunds.isNotEmpty()) {
-            transfers.addAll(0, refunds)
-            LocalFinanceStore.saveTransfers(context, transfers)
+        val nextTransfers = refunds + transfers
+        val nextGoals = goals.filterNot { it.id == goal.id }
+        try {
+            LocalFinanceStore.saveGoalsAndTransfers(context, nextGoals, nextTransfers)
+        } catch (_: Exception) {
+            message = "حذف هدف و بازگرداندن مانده ذخیره نشد؛ اطلاعات قبلی حفظ شد."
+            return
         }
-        goals.removeAll { it.id == goal.id }
-        LocalFinanceStore.saveGoals(context, goals)
+        transfers.clear()
+        transfers.addAll(nextTransfers)
+        goals.clear()
+        goals.addAll(nextGoals)
         message = if (refunds.isEmpty()) "هدف پس‌انداز حذف شد؛ موجودی واقعی برای بازگشت نداشت."
             else "هدف حذف شد و فقط ماندهٔ برداشت‌نشده به حساب‌های مبدأ برگشت."
     }
