@@ -73,10 +73,11 @@ class MainActivity : ComponentActivity() {
         synchronized(MainActivity::class.java) {
             if (crashHandlerInstalled) return
             val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            val appContext = applicationContext
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 runCatching {
                     val report = buildCrashReport(error)
-                    openFileOutput(CRASH_REPORT_FILE, MODE_PRIVATE).use {
+                    appContext.openFileOutput(CRASH_REPORT_FILE, MODE_PRIVATE).use {
                         it.write(report.toByteArray(Charsets.UTF_8))
                     }
                 }
@@ -112,8 +113,9 @@ class MainActivity : ComponentActivity() {
         var current: Throwable? = error
         var depth = 0
         while (current != null && depth < 5) {
-            appendLine(if (depth == 0) current.javaClass.name else "Caused by: ${current.javaClass.name}")
-            current.stackTrace.take(32).forEach { frame ->
+            val cause = current ?: break
+            appendLine(if (depth == 0) cause.javaClass.name else "Caused by: ${cause.javaClass.name}")
+            cause.stackTrace.take(32).forEach { frame ->
                 append("  at ")
                 append(frame.className)
                 append(".")
@@ -126,7 +128,7 @@ class MainActivity : ComponentActivity() {
                 }
                 appendLine(")")
             }
-            current = current.cause
+            current = cause.cause
             depth++
         }
     }.take(MAX_CRASH_REPORT_CHARS)
