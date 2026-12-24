@@ -14,6 +14,21 @@ val releaseSigningConfigured = listOf(
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
 
+val launcherIconBase64File = layout.projectDirectory.file("src/main/launcher-icon/ic_launcher_artwork.webp.base64")
+val generatedLauncherIconRes = layout.buildDirectory.dir("generated/launcher-icon-res")
+val generateLauncherIcon by tasks.registering {
+    inputs.file(launcherIconBase64File)
+    outputs.file(generatedLauncherIconRes.map { it.file("drawable-nodpi/ic_launcher_artwork.webp") })
+    doLast {
+        val iconOutput = generatedLauncherIconRes.get()
+            .file("drawable-nodpi/ic_launcher_artwork.webp").asFile
+        iconOutput.parentFile.mkdirs()
+        iconOutput.writeBytes(
+            java.util.Base64.getDecoder().decode(launcherIconBase64File.asFile.readText().trim())
+        )
+    }
+}
+
 android {
     namespace = "ir.hesabkhane.app"
     compileSdk = 36
@@ -22,8 +37,8 @@ android {
         applicationId = "ir.hesabkhane.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.4.0"
+        versionCode = 17
+        versionName = "1.4.1"
     }
 
     signingConfigs {
@@ -54,6 +69,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+android.sourceSets.getByName("main").res.srcDir(generatedLauncherIconRes)
+tasks.named("preBuild").configure {
+    dependsOn(generateLauncherIcon)
 }
 
 dependencies {
