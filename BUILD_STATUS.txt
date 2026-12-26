@@ -1,10 +1,18 @@
-HesabKhane 1.6.2 (versionCode 23)
+HesabKhane 1.6.3 (versionCode 24)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Motion and micro-interactions (1.6.3):
+- Financial amount count-up uses the shared MoneyFormat formatter; concealed amounts remain concealed throughout the animation.
+- Budget, savings-goal, installment and cash-flow progress indicators animate to their actual clamped values.
+- Quick dashboard action cards provide a subtle press-scale response.
+- Main screen content transitions with a short fade and horizontal movement.
+- Market quote cards show pulsing skeleton placeholders only while the first network request is pending and no cached quotes are available.
+- No financial calculations, storage schema, encryption, navigation destinations or backup format changed.
 
 Interactive dashboard charts (1.6.2):
 - Selectable cash-flow periods: seven days, thirty days and six months.
