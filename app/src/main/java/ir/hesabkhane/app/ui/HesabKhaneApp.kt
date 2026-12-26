@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +19,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -84,10 +80,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.UUID
-
-private val AppGreen = Color(0xFF176B55)
-private val Ink = Color(0xFF202A26)
-private val Muted = Color(0xFF738079)
 
 private enum class Screen(val title: String, val mark: String) {
     HOME("خانه", "⌂"),
@@ -1314,24 +1306,7 @@ fun HesabKhaneApp(
     val editingAccount = editingAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        val systemDark = isSystemInDarkTheme()
-        MaterialTheme(
-            colorScheme = if (systemDark) darkColorScheme(
-                primary = Color(0xFF83B8EA),
-                onPrimary = Color(0xFF10243B),
-                secondary = Color(0xFF61C6A7),
-                background = Color(0xFF0F1724),
-                surface = Color(0xFF1A2638),
-                onSurface = Color(0xFFEAF1FA)
-            ) else lightColorScheme(
-                primary = Color(0xFF17385F),
-                onPrimary = Color.White,
-                secondary = Color(0xFF24836B),
-                background = Color(0xFFF3F6FB),
-                surface = Color.White,
-                onSurface = Color(0xFF17263A)
-            )
-        ) {
+        HesabKhaneTheme(userSettings.themeMode) {
             androidx.compose.material3.Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
@@ -1466,6 +1441,7 @@ fun HesabKhaneApp(
                             onCurrency={updateSettings(userSettings.copy(currencyUnit=it))},
                             onCalendar={updateSettings(userSettings.copy(usePersianCalendar=it))},
                             onHideAmounts={updateSettings(userSettings.copy(hideAmounts=it))},
+                            onThemeMode={updateSettings(userSettings.copy(themeMode=it))},
                             onReminders={requestReminders()},
                             onSetPin={pinSetupError=null;showPinSetupDialog=true},
                             onRemovePin={pinRemoveError=null;showPinRemoveDialog=true},
@@ -1766,6 +1742,7 @@ fun HesabKhaneApp(
         pinEnabled=pinConfigured,
         error=pinError,
         familyName=userSettings.familyName,
+        themeMode=userSettings.themeMode,
         biometricEnabled=pinConfigured && biometricEnabled && FingerprintAuthenticator.isAvailable(context),
         onBiometricUnlock={
             biometricPromptAttempted=true
