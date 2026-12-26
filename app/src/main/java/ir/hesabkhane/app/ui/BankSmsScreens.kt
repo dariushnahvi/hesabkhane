@@ -860,26 +860,28 @@ private fun BankSmsReviewDialog(
                     }
                 }
 
-                ReviewSectionTitle("۱. تأیید واحد پول")
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("واحد ثبت‌شده در پیامک را بررسی کن. مبلغ نهایی در دفتر مالی به تومان ذخیره می‌شود.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.FilterChip(
-                            selected = unit == BankSmsUnit.TOMAN, onClick = { unit = BankSmsUnit.TOMAN },
-                            label = { Text("تومان") }, modifier = Modifier.weight(1f)
-                        )
-                        androidx.compose.material3.FilterChip(
-                            selected = unit == BankSmsUnit.RIAL, onClick = { unit = BankSmsUnit.RIAL },
-                            label = { Text("ریال") }, modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (unit == BankSmsUnit.UNKNOWN) {
-                        ReviewInlineNotice("واحد پول هنوز تأیید نشده است؛ برای فعال‌شدن ثبت، تومان یا ریال را انتخاب کن.", true)
-                    } else if (record.amount != null && amountInToman == null) {
-                        ReviewInlineNotice("مبلغ ریالی باید مضرب ۱۰ باشد تا تبدیل آن به تومان دقیق و بدون گرد کردن باشد.", true)
-                    } else if (amountInToman != null) {
-                        ReviewInlineNotice("مبلغ تأییدشده برای دفتر مالی: " + MoneyFormat.formatTomanWithWords(amountInToman), false)
+                if (record.amount != null || hasBalance) {
+                    ReviewSectionTitle("۱. تأیید واحد پول")
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("واحد ثبت‌شده در پیامک را بررسی کن. مبلغ نهایی در دفتر مالی به تومان ذخیره می‌شود.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.FilterChip(
+                                selected = unit == BankSmsUnit.TOMAN, onClick = { unit = BankSmsUnit.TOMAN },
+                                label = { Text("تومان") }, modifier = Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = unit == BankSmsUnit.RIAL, onClick = { unit = BankSmsUnit.RIAL },
+                                label = { Text("ریال") }, modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (unit == BankSmsUnit.UNKNOWN) {
+                            ReviewInlineNotice("واحد پول هنوز تأیید نشده است؛ برای فعال‌شدن ثبت، تومان یا ریال را انتخاب کن.", true)
+                        } else if (record.amount != null && amountInToman == null) {
+                            ReviewInlineNotice("مبلغ ریالی باید مضرب ۱۰ باشد تا تبدیل آن به تومان دقیق و بدون گرد کردن باشد.", true)
+                        } else if (amountInToman != null) {
+                            ReviewInlineNotice("مبلغ تأییدشده برای دفتر مالی: " + MoneyFormat.formatTomanWithWords(amountInToman), false)
+                        }
                     }
                 }
 
@@ -1183,8 +1185,10 @@ private fun BankSmsReviewDialog(
                         isRegistered -> "این پیامک قبلاً در دفتر مالی ثبت شده است."
                         blockedKinds && record.kind != BankSmsKind.BALANCE -> "این نوع پیامک تراکنش مالی قابل ثبت ندارد."
                         record.kind == BankSmsKind.BALANCE && !hasBalance -> "موجودی قابل استفاده‌ای در پیامک پیدا نشد."
-                        unit == BankSmsUnit.UNKNOWN -> "برای ادامه، واحد پول را مشخص کن."
+                        (record.amount != null || hasBalance) && unit == BankSmsUnit.UNKNOWN -> "برای ادامه، واحد پول را مشخص کن."
                         record.amount != null && amountInToman == null -> "مبلغ با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
+                        record.amount == null && !hasBalance && !blockedKinds && !isRefundOrReversal ->
+                            "مبلغ تراکنش در پیامک پیدا نشد؛ این پیامک را ثبت نکن و متن اصلی را بررسی کن."
                         selectedLink == null -> "یک حساب بانکی متصل را انتخاب کن یا اتصال جدید بساز."
                         needsExternalConfirmation && !externalTransfer -> "نوع انتقال را مشخص کن؛ انتقال داخلی در بخش تطبیق ثبت می‌شود."
                         record.kind == BankSmsKind.ATM_WITHDRAWAL && atmToWallet && wallets.none { it.id == destinationId } ->
@@ -1206,12 +1210,8 @@ private fun BankSmsReviewDialog(
                     } else if (hasBalance) {
                         Button(onClick = { onUpdateBalance(unit, linkId) }, enabled = canUpdateBalance,
                             modifier = Modifier.fillMaxWidth()) { Text("ذخیرهٔ موجودی بانک") }
-                    } else {
-                        Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (isRegistered) "قبلاً ثبت شده" else "ثبت پس از تکمیل موارد بالا")
-                        }
                     }
-                    if (canRegister && canUpdateBalance) {
+                    if (canUpdateBalance && (canRegister || canQueueRefundReview)) {
                         OutlinedButton(onClick = { onUpdateBalance(unit, linkId) }, modifier = Modifier.fillMaxWidth()) {
                             Text("فقط به‌روزرسانی موجودی بانک")
                         }
