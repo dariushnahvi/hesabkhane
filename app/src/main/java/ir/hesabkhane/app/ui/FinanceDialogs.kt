@@ -48,7 +48,7 @@ import java.util.TimeZone
 import java.util.UUID
 
 @Composable
-private fun FormValidationHint(message: String?) {
+fun FormValidationHint(message: String?) {
     if (!message.isNullOrBlank()) {
         Text(message, modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
