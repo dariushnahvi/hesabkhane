@@ -103,7 +103,7 @@ fun HomeScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
+                    Brush.linearGradient(listOf(Color(0xFF14233E), Color(0xFF2B5B83))),
                     MaterialTheme.shapes.extraLarge
                 ),
                 shape = MaterialTheme.shapes.extraLarge,
