@@ -68,6 +68,7 @@ fun RecurringScreen(
     onRegister:(RecurringTransaction)->Unit,
     onDelete:(RecurringTransaction)->Unit
 ) {
+    var pendingRuleDelete by remember { mutableStateOf<RecurringTransaction?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("تراکنش‌های تکرارشونده",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -91,11 +92,19 @@ fun RecurringScreen(
                         OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
                         TextButton(onClick={onEdit(rule)}){Text("ویرایش")}
                         TextButton(onClick={onToggle(rule)}){Text(if(rule.active)"توقف" else "فعال‌سازی")}
-                        TextButton(onClick={onDelete(rule)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                        TextButton(onClick={pendingRuleDelete=rule}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
         }
+    }
+    pendingRuleDelete?.let { rule ->
+        ConfirmActionDialog(
+            title = "حذف قاعدهٔ تکرارشونده؟",
+            message = "قاعده حذف می‌شود و دیگر نوبت جدیدی برای آن پیشنهاد نمی‌شود؛ تراکنش‌هایی که قبلاً ثبت کرده‌ای باقی می‌مانند.",
+            onDismiss = { pendingRuleDelete = null },
+            onConfirm = { pendingRuleDelete = null; onDelete(rule) }
+        )
     }
 }
 
@@ -170,6 +179,7 @@ fun BillsScreen(
     onSnooze:(BillReminder)->Unit,
     onDelete:(BillReminder)->Unit
 ) {
+    var pendingBillDelete by remember { mutableStateOf<BillReminder?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("قبض‌ها و بدهی‌ها",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -193,11 +203,19 @@ fun BillsScreen(
                         OutlinedButton(onClick={onPay(bill)},enabled=!bill.paid){Text("ثبت پرداخت")}
                         TextButton(onClick={onSnooze(bill)},enabled=!bill.paid){Text("تعویق یک‌روزه")}
                         TextButton(onClick={onEdit(bill)}){Text("ویرایش")}
-                        TextButton(onClick={onDelete(bill)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                        TextButton(onClick={pendingBillDelete=bill}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
         }
+    }
+    pendingBillDelete?.let { bill ->
+        ConfirmActionDialog(
+            title = "حذف یادآور قبض؟",
+            message = "یادآور «" + bill.title + "» و اعلان‌های زمان‌بندی‌شدهٔ آن حذف می‌شوند. تراکنش پرداخت‌شدهٔ دفتر مالی، در صورت وجود، دست‌نخورده می‌ماند.",
+            onDismiss = { pendingBillDelete = null },
+            onConfirm = { pendingBillDelete = null; onDelete(bill) }
+        )
     }
 }
 
@@ -250,6 +268,7 @@ fun BillDialog(
 @Composable
 fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(String)->Unit) {
     var newCategory by rememberSaveable{mutableStateOf("")}
+    var pendingCategoryDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
             Text("دسته‌بندی‌های سفارشی",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -262,10 +281,18 @@ fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(Stri
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(category,fontWeight=FontWeight.Medium)
-                    TextButton(onClick={onDelete(category)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                    TextButton(onClick={pendingCategoryDelete=category}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                 }
             }
         }
+    }
+    pendingCategoryDelete?.let { category ->
+        ConfirmActionDialog(
+            title = "حذف دسته‌بندی سفارشی؟",
+            message = "دسته‌بندی «" + category + "» از گزینه‌های جدید حذف می‌شود؛ تراکنش‌های قبلی بدون تغییر باقی می‌مانند.",
+            onDismiss = { pendingCategoryDelete = null },
+            onConfirm = { pendingCategoryDelete = null; onDelete(category) }
+        )
     }
 }
 
