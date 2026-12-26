@@ -1319,7 +1319,7 @@ fun HesabKhaneApp(
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
                                 icon = { Text(screen.mark, fontSize = 18.sp) },
-                                label = { Text(screen.title, fontSize = 10.sp) }
+                                label = { Text(screen.title, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
@@ -1328,9 +1328,9 @@ fun HesabKhaneApp(
                 Column(
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                        Text("حساب‌خانه", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("مدیریت مالی شخصی", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = HesabKhaneSpacing.md, vertical = HesabKhaneSpacing.sm)) {
+                        Text("حساب‌خانه", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("مدیریت مالی شخصی", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     message?.let { text ->
                         Surface(
