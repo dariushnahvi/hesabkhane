@@ -102,24 +102,36 @@ fun BankSmsAssistantScreen(
         "SUSPICIOUS" -> records.filter{it.status==BankSmsStatus.SUSPICIOUS}
         else -> records
     }
+    val minimumAmountToman = MoneyFormat.normalizeDigits(minAmountText).filter(Char::isDigit).toLongOrNull()
+    val maximumAmountToman = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
+    val invalidAmountRange = minimumAmountToman != null && maximumAmountToman != null &&
+        minimumAmountToman > maximumAmountToman
     val visibleRecords=statusRecords.filter { record ->
         val term = searchQuery.trim()
+        val normalizedSearchDigits = MoneyFormat.normalizeDigits(term).filter(Char::isDigit)
+        val matchesAmountSearch = normalizedSearchDigits.isNotBlank() && (
+            record.amount?.toString()?.contains(normalizedSearchDigits) == true ||
+                MoneyFormat.normalizeDigits(record.rawText).contains(normalizedSearchDigits)
+            )
         val matchesQuery = term.isBlank() || record.bankName.contains(term, ignoreCase=true) ||
             record.sender.contains(term, ignoreCase=true) || record.rawText.contains(term, ignoreCase=true) ||
-            record.reference.orEmpty().contains(term, ignoreCase=true) || record.lastFourDigits.orEmpty().contains(term)
+            record.reference.orEmpty().contains(term, ignoreCase=true) ||
+            record.lastFourDigits.orEmpty().contains(term) || matchesAmountSearch
         val matchesKind = kindFilter == "ALL" ||
             (kindFilter == "PURCHASE" && record.kind==BankSmsKind.PURCHASE) ||
             (kindFilter == "DEPOSIT" && record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)) ||
             (kindFilter == "WITHDRAWAL" && record.kind in setOf(BankSmsKind.WITHDRAWAL,BankSmsKind.ATM_WITHDRAWAL)) ||
             (kindFilter == "TRANSFER" && record.kind in setOf(BankSmsKind.TRANSFER_IN,BankSmsKind.TRANSFER_OUT)) ||
-            (kindFilter == "FAILED" && record.kind==BankSmsKind.FAILED)
+            (kindFilter == "FAILED" && record.kind==BankSmsKind.FAILED) ||
+            (kindFilter == "FEE" && record.kind==BankSmsKind.BANK_FEE) ||
+            (kindFilter == "REFUND" && record.kind in setOf(BankSmsKind.REFUND,BankSmsKind.REVERSAL)) ||
+            (kindFilter == "BALANCE" && record.kind==BankSmsKind.BALANCE) ||
+            (kindFilter == "OTHER" && record.kind in setOf(BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE))
         val amountToman = record.amount?.let { BankSmsParser.toToman(it, record.amountUnit) }
-        val minimum = MoneyFormat.normalizeDigits(minAmountText).filter(Char::isDigit).toLongOrNull()
-        val maximum = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
         val matchesBank = bankFilter == "ALL" || record.bankName == bankFilter
-        val matchesMinimum = minimum == null || (amountToman != null && amountToman >= minimum)
-        val matchesMaximum = maximum == null || (amountToman != null && amountToman <= maximum)
-        matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
+        val matchesMinimum = minimumAmountToman == null || (amountToman != null && amountToman >= minimumAmountToman)
+        val matchesMaximum = maximumAmountToman == null || (amountToman != null && amountToman <= maximumAmountToman)
+        !invalidAmountRange && matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
     }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
@@ -376,22 +388,31 @@ fun BankSmsAssistantScreen(
                 OutlinedTextField(
                     value=minAmountText,
                     onValueChange={minAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("از مبلغ")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("از مبلغ (تومان)")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value=maxAmountText,
                     onValueChange={maxAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("تا مبلغ")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("تا مبلغ (تومان)")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
+                )
+            }
+            if (invalidAmountRange) {
+                Text(
+                    "حداقل مبلغ نمی‌تواند بیشتر از حداکثر مبلغ باشد.",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 10.sp
                 )
             }
         }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                listOf("ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
-                    "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق"
+                listOf(
+                    "ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
+                    "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق",
+                    "FEE" to "کارمزد","REFUND" to "برگشت وجه","BALANCE" to "موجودی","OTHER" to "سایر"
                 ).forEach { (key,label) ->
                     FilterChip(selected=kindFilter==key,onClick={kindFilter=key},label={Text(label,fontSize=10.sp)})
                 }
