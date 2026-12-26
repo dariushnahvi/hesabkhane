@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +61,7 @@ import ir.hesabkhane.app.data.RecurringTransaction
 import ir.hesabkhane.app.data.UserSettings
 import java.util.Calendar
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecurringScreen(
     rules:List<RecurringTransaction>,
@@ -88,7 +91,11 @@ fun RecurringScreen(
                     Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Text("${MoneyFormat.formatTomanWithWords(rule.amount)}",fontWeight=FontWeight.SemiBold)
                     Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        modifier=Modifier.fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(4.dp),
+                        verticalArrangement=Arrangement.spacedBy(3.dp)
+                    ) {
                         OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
                         TextButton(onClick={onEdit(rule)}){Text("ویرایش")}
                         TextButton(onClick={onToggle(rule)}){Text(if(rule.active)"توقف" else "فعال‌سازی")}
@@ -169,6 +176,7 @@ fun RecurringDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BillsScreen(
     bills:List<BillReminder>,
@@ -199,7 +207,11 @@ fun BillsScreen(
                         fontSize=12.sp)
                     Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    FlowRow(
+                        modifier=Modifier.fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(5.dp),
+                        verticalArrangement=Arrangement.spacedBy(3.dp)
+                    ) {
                         OutlinedButton(onClick={onPay(bill)},enabled=!bill.paid){Text("ثبت پرداخت")}
                         TextButton(onClick={onSnooze(bill)},enabled=!bill.paid){Text("تعویق یک‌روزه")}
                         TextButton(onClick={onEdit(bill)}){Text("ویرایش")}
