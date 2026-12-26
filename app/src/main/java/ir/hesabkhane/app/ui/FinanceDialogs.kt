@@ -549,13 +549,13 @@ fun InstallmentDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (title.isNotBlank() && parsedTotal != null &&
+                    if (title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
                         parsedTotal >= (initial?.paidAmount ?: 0L) &&
                         parsedPeriods != null && parsedPeriods in 1..600 &&
                         parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
                     ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim(), accountId, nextDueAt)
                 },
-                enabled = title.isNotBlank() && parsedTotal != null &&
+                enabled = title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
                     parsedTotal >= (initial?.paidAmount ?: 0L) &&
                     parsedPeriods != null && parsedPeriods in 1..600 &&
                     parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
