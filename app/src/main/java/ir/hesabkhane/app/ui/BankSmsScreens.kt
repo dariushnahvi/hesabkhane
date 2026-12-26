@@ -1228,7 +1228,7 @@ private fun BankSmsReviewDialog(
                         Button(onClick = { onRegister(unit, linkId, false, null) }, modifier = Modifier.fillMaxWidth()) {
                             Text("ارسال برگشت وجه برای بررسی دستی")
                         }
-                    } else if (hasBalance) {
+                    } else if (hasBalance && !isRegistered) {
                         Button(onClick = { onUpdateBalance(unit, linkId) }, enabled = canUpdateBalance,
                             modifier = Modifier.fillMaxWidth()) { Text("ذخیرهٔ موجودی بانک") }
                     }
