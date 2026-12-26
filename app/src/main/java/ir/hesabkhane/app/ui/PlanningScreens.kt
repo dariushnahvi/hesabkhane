@@ -111,9 +111,9 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
                     Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFF176B55))
+                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.secondary)
                     Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFFC34A4A))
+                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.error)
                     Text("خالص: ${MoneyFormat.formatTomanWithWords(month.second-month.third)}",fontWeight=FontWeight.SemiBold)
                 }
             }
