@@ -56,21 +56,36 @@ fun AccountSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedName = accounts.firstOrNull { it.id == selectedId }?.name ?: "انتخاب حساب"
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label)
-        androidx.compose.foundation.layout.Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(selectedName)
+        if (accounts.isEmpty()) {
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    "هنوز حسابی ساخته نشده است؛ ابتدا از صفحهٔ «حساب‌ها» یک حساب مالی بساز.",
+                    modifier = Modifier.padding(12.dp),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            onSelect(account.id)
-                            expanded = false
-                        }
-                    )
+        } else {
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(selectedName)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    accounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text(account.name) },
+                            onClick = {
+                                onSelect(account.id)
+                                expanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
