@@ -201,7 +201,7 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
                 Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(50)) {
                     Text(pendingCount.toString() + " بررسی‌نشده", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        fontSize = 10.sp, color = if (pendingCount > 0) Color(0xFF936119) else MaterialTheme.colorScheme.secondary)
+                        fontSize = 10.sp, color = if (pendingCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.secondary)
                 }
             }
             if (latest == null) {
