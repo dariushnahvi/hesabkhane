@@ -50,7 +50,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
             val spent=spentRows.filter{it.category.equals(budget.category,true)}.sumOf{it.amount}
             val ratio=spent.toDouble()/budget.monthlyLimit
             val tone=if(ratio>=1) MaterialTheme.colorScheme.error else if(ratio>=.8) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(budget.category,fontWeight=FontWeight.Bold)
@@ -106,7 +106,7 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item { Text("جریان نقدی شش‌ماهه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp)) }
         items(months,key={it.first}) { month ->
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
                     Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
