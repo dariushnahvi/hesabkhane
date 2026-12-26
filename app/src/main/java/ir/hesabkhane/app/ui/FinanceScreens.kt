@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.AccountTransfer
@@ -1321,48 +1322,112 @@ fun MarketScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit) {
     val options = listOf(
-        Triple("پس‌انداز", "هدف‌های پس‌انداز و پیشرفت", "SAVINGS"),
-        Triple("گزارش‌ها","گزارش بازهٔ دلخواه و مقایسهٔ دوره‌ها","REPORTS"),
-        Triple("بودجه‌بندی","سقف هزینهٔ ماهانه و هشدار نزدیک‌شدن به آن","BUDGETS"),
-        Triple("جریان نقدی","روند شش‌ماههٔ درآمد و هزینه","CASHFLOW"),
-        Triple("اقساط و بدهی‌ها", "سررسیدها و پرداخت اقساط", "INSTALLMENTS"),
-        Triple("دارایی‌ها", "ارزش تقریبی طلا، ملک و سایر دارایی‌ها", "ASSETS"),
-        Triple("نرخ طلا و ارز", "قیمت‌های بازار آزاد با زمان به‌روزرسانی", "MARKET"),
-        Triple("سرمایه و ارزش روز", "برآورد دارایی‌ها با نرخ‌های مرجع بازار", "CAPITAL"),
-        Triple("تحلیل هوشمند مالی", "روند هزینه‌ها، پیشنهاد دسته و شاخص دلار/طلا", "INSIGHTS"),
-        Triple("تراکنش‌های تکرارشونده","ثبت نوبت‌های دوره‌ای پس از تأیید","RECURRING"),
-        Triple("قبض‌ها و بدهی‌ها","سررسید، تعویق و ثبت پرداخت","BILLS"),
-        Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی سفارشی","CATEGORIES"),
-        Triple("پشتیبان‌گیری و بازیابی","ذخیره یا برگرداندن امن اطلاعات","BACKUP"),
-        Triple("تنظیمات","واحد پول، تقویم، حریم خصوصی و قفل","SETTINGS"),
-        Triple("دستیار پیامک‌های بانکی","تشخیص پیامک، ثبت تأییدی و تطبیق موجودی","BANK_SMS")
+        Triple("پس‌انداز", "هدف‌ها و میزان پیشرفت", "SAVINGS"),
+        Triple("گزارش‌ها","تحلیل و مقایسهٔ دوره‌ها","REPORTS"),
+        Triple("بودجه‌بندی","سقف هزینه و کنترل مخارج","BUDGETS"),
+        Triple("جریان نقدی","روند درآمد و هزینه","CASHFLOW"),
+        Triple("اقساط و بدهی‌ها", "سررسیدها و پرداخت‌ها", "INSTALLMENTS"),
+        Triple("دارایی‌ها", "ارزش دارایی‌های شخصی", "ASSETS"),
+        Triple("نرخ طلا و ارز", "قیمت‌های مرجع بازار", "MARKET"),
+        Triple("سرمایه و ارزش روز", "برآورد ارزش دارایی‌ها", "CAPITAL"),
+        Triple("تحلیل هوشمند مالی", "روندها و شاخص‌های مالی", "INSIGHTS"),
+        Triple("تراکنش‌های تکرارشونده","ثبت دوره‌ای با تأیید کاربر","RECURRING"),
+        Triple("قبض‌ها و بدهی‌ها","سررسید و یادآور پرداخت","BILLS"),
+        Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی","CATEGORIES"),
+        Triple("پشتیبان‌گیری و بازیابی","ذخیره و بازیابی امن اطلاعات","BACKUP"),
+        Triple("تنظیمات","واحد پول، تقویم و حریم خصوصی","SETTINGS"),
+        Triple("مرکز پیامک‌های بانکی","مدیریت و بررسی پیامک‌های بانکی","BANK_SMS")
     )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        contentPadding = PaddingValues(bottom = 22.dp,top=6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("امکانات بیشتر", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
-        items(options, key = { it.third }) { item ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
-                TextButton(onClick = { onNavigate(item.third) }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(5.dp)) {
-                        Text(item.first, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(item.second, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        item {
+            Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text("امکانات بیشتر",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text("ابزارهای مدیریت و برنامه‌ریزی مالی",color=MaterialTheme.colorScheme.onSurfaceVariant,
+                    style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        item {
+            FlowRow(
+                modifier=Modifier.fillMaxWidth(),
+                horizontalArrangement=Arrangement.spacedBy(10.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)
+            ) {
+                options.forEach { option ->
+                    val mark = when(option.third) {
+                        "SAVINGS" -> "◎"
+                        "REPORTS" -> "▥"
+                        "BUDGETS" -> "◫"
+                        "CASHFLOW" -> "⌁"
+                        "INSTALLMENTS" -> "▣"
+                        "ASSETS" -> "◇"
+                        "MARKET" -> "↗"
+                        "CAPITAL" -> "◈"
+                        "INSIGHTS" -> "✦"
+                        "RECURRING" -> "↻"
+                        "BILLS" -> "▤"
+                        "CATEGORIES" -> "☷"
+                        "BACKUP" -> "⤓"
+                        "SETTINGS" -> "⚙"
+                        else -> "▧"
+                    }
+                    val iconContainer = if(option.third=="BANK_SMS")
+                        MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant
+                    val iconTint = if(option.third=="BANK_SMS")
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    Card(
+                        modifier=Modifier.fillMaxWidth(0.47f).clickable { onNavigate(option.third) }.animateContentSize(),
+                        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+                        shape=RoundedCornerShape(18.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Surface(color=iconContainer,shape=RoundedCornerShape(12.dp)) {
+                                Text(mark,modifier=Modifier.padding(horizontal=10.dp,vertical=8.dp),
+                                    fontSize=18.sp,fontWeight=FontWeight.Bold,color=iconTint)
+                            }
+                            Text(option.first,fontWeight=FontWeight.Bold,
+                                color=MaterialTheme.colorScheme.onSurface,fontSize=12.sp,
+                                maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(option.second,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
-        item { SectionTitle("خروجی فایل‌ها") }
         item {
-            Button(onClick={onExportCsv("entries")},modifier=Modifier.fillMaxWidth()){Text("خروجی تراکنش‌ها (CSV)")}
-            OutlinedButton(onClick={onExportCsv("accounts")},modifier=Modifier.fillMaxWidth()){Text("خروجی حساب‌ها (CSV)")}
-            OutlinedButton(onClick={onExportCsv("assets")},modifier=Modifier.fillMaxWidth()){Text("خروجی دارایی‌ها (CSV)")}
-            OutlinedButton(onClick={onExportCsv("installments")},modifier=Modifier.fillMaxWidth()){Text("خروجی پرداخت اقساط (CSV)")}
-            OutlinedButton(onClick={onExportCsv("reports")},modifier=Modifier.fillMaxWidth()){Text("خروجی خلاصهٔ گزارش (CSV)")}
+            Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+                shape=MaterialTheme.shapes.large) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("خروجی فایل‌ها",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                    Text("دریافت نسخهٔ جدولی از اطلاعات حساب‌خانه",fontSize=11.sp,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick={onExportCsv("entries")},modifier=Modifier.fillMaxWidth()){
+                        Text("خروجی تراکنش‌ها (CSV)")
+                    }
+                    FlowRow(
+                        modifier=Modifier.fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(8.dp),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)
+                    ) {
+                        OutlinedButton(onClick={onExportCsv("accounts")}){Text("حساب‌ها")}
+                        OutlinedButton(onClick={onExportCsv("assets")}){Text("دارایی‌ها")}
+                        OutlinedButton(onClick={onExportCsv("installments")}){Text("پرداخت اقساط")}
+                        OutlinedButton(onClick={onExportCsv("reports")}){Text("خلاصهٔ گزارش")}
+                    }
+                }
+            }
         }
     }
 }
