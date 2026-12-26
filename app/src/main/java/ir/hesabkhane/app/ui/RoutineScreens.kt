@@ -186,7 +186,7 @@ fun BillsScreen(
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(bill.title,fontWeight=FontWeight.Bold)
                         Text(if(bill.paid)"پرداخت شده" else if(late)"سررسید گذشته" else "در انتظار",
-                            color=if(bill.paid)MaterialTheme.colorScheme.secondary else if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+                            color=if(bill.paid)MaterialTheme.colorScheme.primary else if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     }
                     Text("${MoneyFormat.formatTomanWithWords(bill.amount)} · ${accounts.firstOrNull{it.id==bill.accountId}?.name?: "حساب نامشخص"}",
                         fontSize=12.sp)
