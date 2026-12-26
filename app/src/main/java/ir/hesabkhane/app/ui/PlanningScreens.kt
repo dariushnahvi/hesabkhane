@@ -50,7 +50,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
         items(budgets,key={it.id}) { budget ->
             val spent=spentRows.filter{it.category.equals(budget.category,true)}.sumOf{it.amount}
             val ratio=spent.toDouble()/budget.monthlyLimit
-            val tone=if(ratio>=1)Color(0xFFC34A4A) else if(ratio>=.8)Color(0xFFC18A27) else Color(0xFF176B55)
+            val tone=if(ratio>=1) MaterialTheme.colorScheme.error else if(ratio>=.8) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
@@ -110,9 +110,9 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
-                    Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=Color(0xFF176B55),fontSize=12.sp)
+                    Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=MaterialTheme.colorScheme.secondary,fontSize=12.sp)
                     LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFF176B55))
-                    Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=Color(0xFFC34A4A),fontSize=12.sp)
+                    Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
                     LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFFC34A4A))
                     Text("خالص: ${MoneyFormat.formatTomanWithWords(month.second-month.third)}",fontWeight=FontWeight.SemiBold)
                 }
