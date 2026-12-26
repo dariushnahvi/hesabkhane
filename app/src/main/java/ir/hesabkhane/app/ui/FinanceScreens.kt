@@ -786,7 +786,7 @@ fun BackupScreen(
                     if (lastBackupAt == null) {
                         Text("هنوز نسخهٔ پشتیبانی نساخته‌ای.", color = Muted, fontSize = 13.sp)
                     } else {
-                        Text("آخرین نسخه در ${formatDate(lastBackupAt)} ذخیره شده است.", color = Ink, fontSize = 13.sp)
+                        Text("آخرین پشتیبان با موفقیت در ${formatDate(lastBackupAt)} ساخته شد.", color = Ink, fontSize = 13.sp)
                     }
                 }
             }
