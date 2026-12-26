@@ -3,6 +3,8 @@ package ir.hesabkhane.app.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +67,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+private data class FlowChartBucket(
+    val label: String,
+    val periodLabel: String,
+    val net: Long
+)
+
 @Composable
 fun HomeScreen(
     entries: List<FinanceEntry>,
@@ -80,29 +88,86 @@ fun HomeScreen(
     onGoToAccounts: () -> Unit,
     onGoToBankSms: () -> Unit
 ) {
-    val weeklyFlow = remember(entries) {
-        (6 downTo 0).map { offset ->
-            val day = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, -offset)
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
+    var flowRange by rememberSaveable { mutableStateOf("7D") }
+    var selectedFlowIndex by rememberSaveable { mutableStateOf(-1) }
+    val flowBuckets = remember(entries, flowRange) {
+        val todayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val faLocale = Locale.forLanguageTag("fa-IR")
+
+        when (flowRange) {
+            "30D" -> (29 downTo 0).map { offset ->
+                val start = Calendar.getInstance().apply {
+                    timeInMillis = todayStart
+                    add(Calendar.DAY_OF_YEAR, -offset)
+                }.timeInMillis
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = start
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                val net = entries.asSequence()
+                    .filter { it.createdAt >= start && it.createdAt < end }
+                    .sumOf { if (it.isIncome) it.amount else -it.amount }
+                FlowChartBucket(
+                    label = java.text.SimpleDateFormat("d", faLocale).format(Date(start)),
+                    periodLabel = DateDisplay.format(start),
+                    net = net
+                )
             }
-            val start = day.timeInMillis
-            day.add(Calendar.DAY_OF_YEAR, 1)
-            val end = day.timeInMillis
-            val label = java.text.SimpleDateFormat("EEE", Locale.forLanguageTag("fa-IR"))
-                .format(Date(start))
-            val net = entries.asSequence()
-                .filter { it.createdAt >= start && it.createdAt < end }
-                .sumOf { if (it.isIncome) it.amount else -it.amount }
-            label to net
+
+            "6M" -> (5 downTo 0).map { monthOffset ->
+                val start = Calendar.getInstance().apply {
+                    timeInMillis = todayStart
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    add(Calendar.MONTH, -monthOffset)
+                }.timeInMillis
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = start
+                    add(Calendar.MONTH, 1)
+                }.timeInMillis
+                val net = entries.asSequence()
+                    .filter { it.createdAt >= start && it.createdAt < end }
+                    .sumOf { if (it.isIncome) it.amount else -it.amount }
+                FlowChartBucket(
+                    label = java.text.SimpleDateFormat("MMM", faLocale).format(Date(start)),
+                    periodLabel = java.text.SimpleDateFormat("MMMM yyyy", faLocale).format(Date(start)),
+                    net = net
+                )
+            }
+
+            else -> (6 downTo 0).map { offset ->
+                val start = Calendar.getInstance().apply {
+                    timeInMillis = todayStart
+                    add(Calendar.DAY_OF_YEAR, -offset)
+                }.timeInMillis
+                val end = Calendar.getInstance().apply {
+                    timeInMillis = start
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                val net = entries.asSequence()
+                    .filter { it.createdAt >= start && it.createdAt < end }
+                    .sumOf { if (it.isIncome) it.amount else -it.amount }
+                FlowChartBucket(
+                    label = java.text.SimpleDateFormat("EEE", faLocale).format(Date(start)),
+                    periodLabel = DateDisplay.format(start),
+                    net = net
+                )
+            }
         }
     }
-    val chartScale = (weeklyFlow.maxOfOrNull { kotlin.math.abs(it.second.toDouble()) } ?: 0.0)
+    val chartScale = (flowBuckets.maxOfOrNull { kotlin.math.abs(it.net.toDouble()) } ?: 0.0)
         .coerceAtLeast(1.0)
-    val weeklyNet = weeklyFlow.sumOf { it.second }
+    val flowNet = flowBuckets.sumOf { it.net }
+    val selectedFlowBucket = flowBuckets.getOrNull(selectedFlowIndex)
+    val flowRangeLabel = when (flowRange) {
+        "30D" -> "۳۰ روز اخیر"
+        "6M" -> "۶ ماه اخیر"
+        else -> "۷ روز اخیر"
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -246,39 +311,80 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("جریان خالص هفت روز اخیر", style = MaterialTheme.typography.titleMedium)
+                            Text("روند خالص جریان پول", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "مقایسهٔ ورود و خروج روزانه",
+                                "ورودی و خروجی در " + flowRangeLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Surface(
-                            color = if (weeklyNet >= 0L) MaterialTheme.colorScheme.primaryContainer
+                            color = if (flowNet >= 0L) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                (if (weeklyNet > 0L) "+" else "") +
-                                    MoneyFormat.formatToman(weeklyNet) + " " + MoneyFormat.currencyLabel(),
+                                (if (flowNet > 0L) "+" else "") +
+                                    MoneyFormat.formatToman(flowNet) + " " + MoneyFormat.currencyLabel(),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (weeklyNet >= 0L) MaterialTheme.colorScheme.onPrimaryContainer
+                                color = if (flowNet >= 0L) MaterialTheme.colorScheme.onPrimaryContainer
                                 else MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
                     }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.xs)) {
+                        FilterChip(
+                            selected = flowRange == "7D",
+                            onClick = {
+                                flowRange = "7D"
+                                selectedFlowIndex = -1
+                            },
+                            label = { Text("۷ روز") }
+                        )
+                        FilterChip(
+                            selected = flowRange == "30D",
+                            onClick = {
+                                flowRange = "30D"
+                                selectedFlowIndex = -1
+                            },
+                            label = { Text("۳۰ روز") }
+                        )
+                        FilterChip(
+                            selected = flowRange == "6M",
+                            onClick = {
+                                flowRange = "6M"
+                                selectedFlowIndex = -1
+                            },
+                            label = { Text("۶ ماه") }
+                        )
+                    }
+
+                    val isThirtyDayRange = flowRange == "30D"
                     Row(
-                        Modifier.fillMaxWidth().height(94.dp),
-                        horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.xs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isThirtyDayRange) Modifier.horizontalScroll(rememberScrollState())
+                                else Modifier
+                            )
+                            .height(94.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (isThirtyDayRange) 4.dp else HesabKhaneSpacing.xs
+                        ),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        weeklyFlow.forEach { (dayLabel, value) ->
-                            val barHeight = if (value == 0L) 5f else
-                                (8f + (kotlin.math.abs(value.toDouble()) / chartScale * 58.0).toFloat())
+                        flowBuckets.forEachIndexed { index, bucket ->
+                            val barHeight = if (bucket.net == 0L) 5f else
+                                (8f + (kotlin.math.abs(bucket.net.toDouble()) / chartScale * 58.0).toFloat())
                                     .coerceIn(8f, 66f)
+                            val isSelected = selectedFlowIndex == index
+                            val itemWidth = if (isThirtyDayRange) Modifier.width(19.dp) else Modifier.weight(1f)
                             Column(
-                                Modifier.weight(1f),
+                                modifier = itemWidth.clickable {
+                                    selectedFlowIndex = if (isSelected) -1 else index
+                                },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
@@ -287,20 +393,39 @@ fun HomeScreen(
                                     contentAlignment = Alignment.BottomCenter
                                 ) {
                                     Surface(
-                                        modifier = Modifier.fillMaxWidth(.56f).height(barHeight.dp),
-                                        color = if (value >= 0L) MaterialTheme.colorScheme.primary
+                                        modifier = Modifier
+                                            .fillMaxWidth(if (isSelected) .82f else .56f)
+                                            .height(barHeight.dp),
+                                        color = if (bucket.net >= 0L) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.error,
-                                        shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)
+                                        shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp),
+                                        tonalElevation = if (isSelected) 2.dp else 0.dp
                                     ) {}
                                 }
                                 Text(
-                                    dayLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    bucket.label,
+                                    style = if (isThirtyDayRange) MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp
+                                    ) else MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
+
+                    val selectedFlowText = selectedFlowBucket?.let { bucket ->
+                        bucket.periodLabel + ": " +
+                            (if (bucket.net > 0L) "+" else "") +
+                            MoneyFormat.formatToman(bucket.net) + " " + MoneyFormat.currencyLabel()
+                    } ?: "برای مشاهدهٔ جزئیات، یکی از ستون‌های نمودار را لمس کن."
+                    Text(
+                        selectedFlowText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
                     Row(horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.md)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),

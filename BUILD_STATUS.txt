@@ -1,10 +1,17 @@
-HesabKhane 1.6.1 (versionCode 22)
+HesabKhane 1.6.2 (versionCode 23)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Interactive dashboard charts (1.6.2):
+- Selectable cash-flow periods: seven days, thirty days and six months.
+- Seven/thirty-day views use daily buckets; the six-month view aggregates by calendar month.
+- Thirty-day chart supports horizontal scrolling; tapping a bar displays that date/month's net amount.
+- Summary and selected amounts use the shared MoneyFormat privacy setting; existing local transactions are the only data source.
+- No finance storage schema, navigation route, backup format or calculation rules changed.
 
 Dashboard redesign (1.6.1):
 - Home screen reorganized around total account balance, lifetime ledger income/expense, quick actions and a seven-day net-flow chart with localized day labels.
