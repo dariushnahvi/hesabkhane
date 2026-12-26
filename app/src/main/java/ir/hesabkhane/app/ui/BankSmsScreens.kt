@@ -120,7 +120,6 @@ fun BankSmsAssistantScreen(
         matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
     }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
-    val registered=records.count { it.status==BankSmsStatus.REGISTERED }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
     val financialDetected=records.count { it.kind !in setOf(BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE) }
     val needsReview=pending+suspicious
@@ -442,7 +441,7 @@ private fun SmsStat(label:String,value:Int,mark:String,modifier:Modifier=Modifie
             Text(value.toString(),fontSize=19.sp,fontWeight=FontWeight.Bold,
                 color=MaterialTheme.colorScheme.onSurface)
             Text(label,fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines=1,overflow=TextOverflow.Ellipsis)
+                maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
 }
