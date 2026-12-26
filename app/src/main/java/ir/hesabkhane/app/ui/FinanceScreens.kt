@@ -766,6 +766,14 @@ fun BackupScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
+            Text(
+                "پشتیبان‌گیری و بازیابی",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        }
+        item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(16.dp)
