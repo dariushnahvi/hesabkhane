@@ -712,23 +712,30 @@ private fun BankAccountLinkDialog(
     var accountMenu by remember { mutableStateOf(false) }
     val bank=banks.firstOrNull{it.id==bankId}
     val finance=accounts.firstOrNull{it.id==financeId}
+    val availableAccounts=accounts.filterNot{account->existing.any{it.financeAccountId==account.id}}
     AlertDialog(onDismissRequest=onDismiss,title={Text("اتصال حساب بانکی")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={bankMenu=true},modifier=Modifier.fillMaxWidth()){Text(bank?.bankName ?: "انتخاب بانک")}
             DropdownMenu(expanded=bankMenu,onDismissRequest={bankMenu=false}) {
                 banks.forEach { DropdownMenuItem(text={Text(it.bankName)},onClick={bankId=it.id;bankMenu=false}) }
             }
-            OutlinedButton(onClick={accountMenu=true},modifier=Modifier.fillMaxWidth()){Text(finance?.name ?: "انتخاب حساب دفتر")}
+            OutlinedButton(
+                onClick={accountMenu=true},modifier=Modifier.fillMaxWidth(),enabled=availableAccounts.isNotEmpty()
+            ){Text(availableAccounts.firstOrNull{it.id==financeId}?.name ?: "انتخاب حساب دفتر")}
             DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}) {
-                accounts.forEach { DropdownMenuItem(text={Text(it.name)},onClick={financeId=it.id;accountMenu=false}) }
+                availableAccounts.forEach { DropdownMenuItem(text={Text(it.name)},onClick={financeId=it.id;accountMenu=false}) }
             }
+            if(availableAccounts.isEmpty()) Text(
+                "همهٔ حساب‌های دفتر قبلاً به حساب بانکی دیگری متصل شده‌اند. برای چند کارت، اتصال موجود را از بخش مدیریت کارت انتخاب کن.",
+                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+            )
             OutlinedTextField(title,{title=it},label={Text("عنوان حساب بانکی (اختیاری)")},singleLine=true)
             OutlinedTextField(masked,{masked=it},label={Text("شماره حساب ماسک‌شده (اختیاری)")},singleLine=true)
             Text("هر حساب دفتر فقط یک بار به یک حساب بانکی واقعی متصل می‌شود؛ کارت‌های دیگر به همین پیوند وصل خواهند شد.",
                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
         }
     },confirmButton={TextButton(onClick={onSave(bankId,financeId,title.trim().ifBlank{finance?.name.orEmpty()},masked)},
-        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&finance!=null&&existing.none{it.financeAccountId==financeId}){Text("اتصال")}},
+        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&finance!=null&&availableAccounts.any{it.id==financeId}){Text("اتصال")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
 
