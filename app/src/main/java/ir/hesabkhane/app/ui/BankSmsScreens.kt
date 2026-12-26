@@ -73,7 +73,7 @@ fun BankSmsAssistantScreen(
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
     onAddCard:(String,String,String)->Unit, onEditCard:(BankCard,String,String,String)->Unit,
     onToggleCard:(BankCard)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
-    onIgnore:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
+    onIgnore:(BankSmsRecord)->Unit, onRestoreIgnored:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
     onRegister:(BankSmsRecord,BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsRecord,BankSmsUnit,String)->Unit,
     onConfirmPair:(BankSmsTransferPair)->Unit, onAdjust:(BankAccountLink,Long)->Unit
@@ -436,6 +436,7 @@ fun BankSmsAssistantScreen(
             BankSmsRecordCard(record,
                 onReview={selectedRecord=record},
                 onIgnore={onIgnore(record)},
+                onRestore={onRestoreIgnored(record)},
                 onDelete={onDelete(record)}
             )
         }
@@ -509,7 +510,9 @@ private fun SmsSectionToggle(
 }
 
 @Composable
-private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
+private fun BankSmsRecordCard(
+    record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onRestore:()->Unit,onDelete:()->Unit
+) {
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     var showDeleteConfirmation by rememberSaveable(record.id) { mutableStateOf(false) }
     val statusColor=when(record.status) {
@@ -601,6 +604,8 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
                 if(record.status==BankSmsStatus.PENDING||record.status==BankSmsStatus.SUSPICIOUS) {
                     TextButton(onClick=onIgnore){Text("نادیده‌گرفتن",fontSize=10.sp)}
                     Button(onClick=onReview){Text("بررسی و ثبت")}
+                } else if(record.status==BankSmsStatus.IGNORED) {
+                    TextButton(onClick=onRestore){Text("بازگرداندن به بررسی",fontSize=10.sp)}
                 }
             }
         }
