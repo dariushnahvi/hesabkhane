@@ -48,6 +48,27 @@ import java.util.TimeZone
 import java.util.UUID
 
 @Composable
+fun ConfirmActionDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "حذف",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
 fun AccountSelector(
     accounts: List<FinanceAccount>,
     selectedId: String,
