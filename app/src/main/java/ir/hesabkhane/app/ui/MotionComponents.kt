@@ -10,12 +10,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import ir.hesabkhane.app.data.MoneyFormat
-import kotlin.math.roundToLong
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * Counts financial amounts into view while delegating the final presentation to
@@ -32,26 +35,25 @@ fun AnimatedMoneyText(
     wordsOnly: Boolean = false,
     durationMillis: Int = 680
 ) {
-    val animation = remember { Animatable(0.0) }
-    val supportsPreciseCounting = value in -9_007_199_254_740_991L..9_007_199_254_740_991L
+    val progress = remember { Animatable(0f) }
+    var startAmount by remember { mutableStateOf(0L) }
+    var targetAmount by remember { mutableStateOf(value) }
 
     LaunchedEffect(value) {
-        if (supportsPreciseCounting) {
-            animation.animateTo(
-                targetValue = value.toDouble(),
-                animationSpec = tween(
-                    durationMillis = durationMillis,
-                    easing = FastOutSlowInEasing
-                )
+        val currentlyDisplayed = interpolateLong(startAmount, targetAmount, progress.value)
+        startAmount = currentlyDisplayed
+        targetAmount = value
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = durationMillis,
+                easing = FastOutSlowInEasing
             )
-        } else {
-            animation.snapTo(value.toDouble())
-        }
+        )
     }
 
-    // Above Double's exact-integer range, show the original Long instead of a
-    // rounded approximation. This keeps unusually large balances accurate.
-    val displayedValue = if (supportsPreciseCounting) animation.value.roundToLong() else value
+    val displayedValue = interpolateLong(startAmount, targetAmount, progress.value)
     val amountText = when {
         includeWords -> MoneyFormat.formatTomanWithWords(displayedValue)
         wordsOnly -> MoneyFormat.amountInWords(displayedValue)
@@ -67,6 +69,18 @@ fun AnimatedMoneyText(
     )
 }
 
+/** Interpolates in decimal arithmetic so even large Long balances end exactly at their source value. */
+private fun interpolateLong(start: Long, end: Long, fraction: Float): Long {
+    if (fraction <= 0f) return start
+    if (fraction >= 1f) return end
+    val startValue = BigDecimal.valueOf(start)
+    val difference = BigDecimal.valueOf(end).subtract(startValue)
+    return startValue
+        .add(difference.multiply(BigDecimal.valueOf(fraction.toDouble())))
+        .setScale(0, RoundingMode.HALF_UP)
+        .longValueExact()
+}
+
 /** Animates progress changes without changing the source value or its rounding. */
 @Composable
 fun AnimatedProgressIndicator(
@@ -74,8 +88,9 @@ fun AnimatedProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
+    val safeProgress = progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
+        targetValue = safeProgress,
         animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
         label = "finance-progress"
     )
