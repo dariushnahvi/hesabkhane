@@ -1205,16 +1205,6 @@ private fun GoalProgress(goal: SavingGoal) {
 }
 
 @Composable
-private fun SummaryBox(label: String, value: Long, modifier: Modifier = Modifier) {
-    Surface(modifier, color = Color.White.copy(alpha = .14f), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.padding(10.dp)) {
-            Text(label, color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-            Text("${MoneyFormat.formatTomanWithWords(value)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
 private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
