@@ -104,9 +104,9 @@ fun HomeScreen(
             Card(
                 modifier = Modifier.fillMaxWidth().background(
                     Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
-                    RoundedCornerShape(24.dp)
+                    MaterialTheme.shapes.extraLarge
                 ),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)
             ) {
                 Column(Modifier.padding(20.dp)) {
@@ -523,7 +523,7 @@ fun ReportsScreen(entries:List<FinanceEntry>,assets:List<AssetItem>) {
         } }
         item { MetricCard("خالص این بازه",income-expense,if(income>=expense)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,Modifier.fillMaxWidth()) }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("مقایسه با بازهٔ قبلی هم‌طول",fontWeight=FontWeight.Bold)
                     Text("درآمد قبلی: ${MoneyFormat.formatTomanWithWords(oldIncome)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
@@ -631,7 +631,7 @@ fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem)
         }
         if (assets.isEmpty()) item { EmptyCard("دارایی‌ای ثبت نشده", "طلا، خودرو، ملک یا سایر دارایی‌ها را با ارزش تقریبی ثبت کن.") }
         else items(assets, key = { it.id }) { asset ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(asset.title, fontWeight = FontWeight.Bold)
@@ -674,7 +674,7 @@ fun MarketScreen(
         if (error != null) item { EmptyCard("دریافت نرخ ناموفق بود", error) }
         if (rates.isEmpty() && !loading) item { EmptyCard("هنوز نرخی دریافت نشده", "اتصال اینترنت را بررسی و دوباره به‌روزرسانی کن.") }
         items(rates, key = { it.id }) { rate ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(rate.name, fontWeight = FontWeight.SemiBold)
@@ -728,7 +728,7 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit) {
     ) {
         item { Text("امکانات بیشتر", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
         items(options, key = { it.third }) { item ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 TextButton(onClick = { onNavigate(item.third) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(5.dp)) {
                         Text(item.first, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -770,7 +770,7 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
@@ -788,7 +788,7 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
@@ -805,7 +805,7 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
@@ -831,7 +831,7 @@ fun BackupScreen(
 
 @Composable
 private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(color = if (entry.isIncome) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
                 Text(if (entry.isIncome) "＋" else "−", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -859,7 +859,7 @@ private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Un
 
 @Composable
 private fun GoalRow(goal: SavingGoal) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(goal.title, fontWeight = FontWeight.SemiBold)
             GoalProgress(goal)
@@ -892,7 +892,7 @@ private fun SummaryBox(label: String, value: Long, modifier: Modifier = Modifier
 
 @Composable
 private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             Text("${MoneyFormat.formatTomanWithWords(value)}", color = valueColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
