@@ -63,12 +63,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val AppGreen = Color(0xFF176B55)
-private val SoftGreen = Color(0xFFE7F2ED)
-private val AppRed = Color(0xFFC34A4A)
-private val Ink = Color(0xFF202A26)
-private val Muted = Color(0xFF738079)
-
 @Composable
 fun HomeScreen(
     entries: List<FinanceEntry>,
@@ -109,7 +103,7 @@ fun HomeScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(Color(0xFF14233E), Color(0xFF2B5B83))),
+                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)),
                     RoundedCornerShape(24.dp)
                 ),
                 shape = RoundedCornerShape(24.dp),
@@ -148,7 +142,7 @@ fun HomeScreen(
                                 .coerceIn(12f, 60f)
                             Surface(
                                 modifier = Modifier.weight(1f).height(barHeight.dp),
-                                color = if (value >= 0L) Color(0xFF2C9B79) else Color(0xFFCE6666),
+                                color = if (value >= 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
                             ) {}
                         }
@@ -203,8 +197,8 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = Color(0xFF17385F))
-                Surface(color = if (pendingCount > 0) Color(0xFFFFF1D8) else Color(0xFFE7F3EE),
+                Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(50)) {
                     Text(pendingCount.toString() + " بررسی‌نشده", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         fontSize = 10.sp, color = if (pendingCount > 0) Color(0xFF936119) else AppGreen)
@@ -839,7 +833,7 @@ fun BackupScreen(
 private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = if (entry.isIncome) SoftGreen else Color(0xFFFFEEEE), shape = RoundedCornerShape(12.dp)) {
+            Surface(color = if (entry.isIncome) SoftGreen else MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
                 Text(if (entry.isIncome) "＋" else "−", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     color = if (entry.isIncome) AppGreen else AppRed, fontSize = 19.sp)
             }
