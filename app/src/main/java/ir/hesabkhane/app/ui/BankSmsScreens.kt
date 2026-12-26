@@ -59,12 +59,6 @@ import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.TransactionReconciliationEngine
 
-private val SmsGreen=Color(0xFF176B55)
-private val SmsRed=Color(0xFFC34A4A)
-private val SmsAmber=Color(0xFFB27A20)
-private val SmsMuted=Color(0xFF738079)
-private val SmsInk=Color(0xFF202A26)
-
 @Composable
 fun BankSmsAssistantScreen(
     records:List<BankSmsRecord>, banks:List<BankProfile>, bankLinks:List<BankAccountLink>,
@@ -237,7 +231,7 @@ fun BankSmsAssistantScreen(
                     color=SmsMuted,fontSize=10.sp)
             }
             items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
-                Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFEAF3EE)),shape=RoundedCornerShape(16.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer),shape=RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text(MoneyFormat.formatTomanWithWords(pair.amountToman),
                             fontWeight=FontWeight.Bold,color=SmsGreen)
