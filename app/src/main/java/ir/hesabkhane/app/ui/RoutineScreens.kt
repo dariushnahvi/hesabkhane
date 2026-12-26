@@ -133,6 +133,16 @@ fun RecurringDialog(
     var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
     val parsedAmount=MoneyFormat.parseToman(amount)
     val parsedInterval=MoneyFormat.normalizeDigits(interval).toIntOrNull()
+    val validationMessage = when {
+        title.isBlank() -> "عنوان قاعده را وارد کن."
+        accounts.isEmpty() -> "برای ثبت نوبت‌های این قاعده، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب مالی را انتخاب کن."
+        parsedAmount == null -> "مبلغ را با رقم معتبر وارد کن."
+        parsedAmount <= 0L -> "مبلغ باید بیشتر از صفر باشد."
+        category.isBlank() -> "دسته‌بندی را وارد کن."
+        parsedInterval == null || parsedInterval !in 1..365 -> "فاصلهٔ تکرار باید بین ۱ تا ۳۶۵ روز باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest=onDismiss,
         title={Text(if(initial==null)"قاعدهٔ تکرارشوندهٔ جدید" else "ویرایش قاعدهٔ تکرارشونده")},
@@ -155,6 +165,7 @@ fun RecurringDialog(
                 OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()) {
                     Text("اولین سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(nextDue)}")
                 }
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton={
@@ -247,6 +258,15 @@ fun BillDialog(
     var monthly by rememberSaveable(initial?.id){mutableStateOf(initial?.repeatMonthly?:false)}
     var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
     val parsed=MoneyFormat.parseToman(amount.ifBlank{"0"})
+    val validationMessage = when {
+        title.isBlank() -> "عنوان قبض یا بدهی را وارد کن."
+        accounts.isEmpty() -> "برای یادآور پرداخت، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب پرداخت را انتخاب کن."
+        parsed == null -> "مبلغ را با رقم معتبر وارد کن."
+        parsed < 0L -> "مبلغ نمی‌تواند منفی باشد."
+        category.isBlank() -> "دسته‌بندی را وارد کن."
+        else -> null
+    }
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"یادآور قبض جدید" else "ویرایش یادآور")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             AccountSelector(accounts,accountId,"حساب پرداخت", {accountId=it})
@@ -262,6 +282,7 @@ fun BillDialog(
                 Text("تکرار ماهانه")
                 Switch(checked=monthly,onCheckedChange={monthly=it})
             }
+            FormValidationHint(validationMessage)
         }},
         confirmButton={TextButton(onClick={
             if(title.isNotBlank()&&parsed!=null&&parsed>=0&&accountId.isNotBlank()&&category.isNotBlank()) {
