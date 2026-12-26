@@ -2,8 +2,10 @@ package ir.hesabkhane.app.ui
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,95 +92,417 @@ fun HomeScreen(
             val start = day.timeInMillis
             day.add(Calendar.DAY_OF_YEAR, 1)
             val end = day.timeInMillis
-            entries.filter { it.createdAt >= start && it.createdAt < end }
+            val label = java.text.SimpleDateFormat("EEE", Locale.forLanguageTag("fa-IR"))
+                .format(Date(start))
+            val net = entries.asSequence()
+                .filter { it.createdAt >= start && it.createdAt < end }
                 .sumOf { if (it.isIncome) it.amount else -it.amount }
+            label to net
         }
     }
-    val chartScale = (weeklyFlow.maxOfOrNull { kotlin.math.abs(it) } ?: 0L).coerceAtLeast(1L)
+    val chartScale = (weeklyFlow.maxOfOrNull { kotlin.math.abs(it.second.toDouble()) } ?: 0.0)
+        .coerceAtLeast(1.0)
+    val weeklyNet = weeklyFlow.sumOf { it.second }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(
+            horizontal = HesabKhaneSpacing.md,
+            vertical = HesabKhaneSpacing.sm
+        ),
+        verticalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.md)
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth().background(
-                    Brush.linearGradient(listOf(Color(0xFF14233E), Color(0xFF2B5B83))),
-                    MaterialTheme.shapes.extraLarge
-                ),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text("جمع موجودی حساب‌ها", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(MoneyFormat.formatToman(balance) + " " + MoneyFormat.currencyLabel(),
-                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 27.sp)
-                    Text(MoneyFormat.amountInWords(balance) + " " + MoneyFormat.currencyLabel(),
-                        color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SummaryBox("درآمد", income, Modifier.weight(1f))
-                        SummaryBox("هزینه", expense, Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("نمای کلی حساب‌خانه", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        DateDisplay.format(System.currentTimeMillis()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        "خانه",
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(HesabKhaneSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "موجودی کل حساب‌ها",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "◉",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Text(
+                        MoneyFormat.formatToman(balance) + " " + MoneyFormat.currencyLabel(),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        MoneyFormat.amountInWords(balance) + " " + MoneyFormat.currencyLabel(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .82f)
+                    )
+                    Spacer(Modifier.height(HesabKhaneSpacing.xs))
+                    Row(horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm)) {
+                        HomeSummaryMetric(
+                            label = "کل درآمد ثبت‌شده",
+                            value = income,
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HomeSummaryMetric(
+                            label = "کل هزینهٔ ثبت‌شده",
+                            value = expense,
+                            valueColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm)
+            ) {
+                HomeActionTile(
+                    title = "ثبت تراکنش",
+                    subtitle = "درآمد یا هزینهٔ جدید",
+                    mark = "＋",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = onAdd
+                )
+                HomeActionTile(
+                    title = "تراکنش‌ها",
+                    subtitle = "مشاهده و ویرایش دفتر",
+                    mark = "↗",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f),
+                    onClick = onGoToTransactions
+                )
+            }
+            Spacer(Modifier.height(HesabKhaneSpacing.sm))
+            OutlinedButton(
+                onClick = onGoToAccounts,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text("حساب‌ها و انتقال وجه")
+            }
+        }
+
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp)
+                shape = MaterialTheme.shapes.large
             ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("جریان خالص هفت روز اخیر", fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface)
+                Column(
+                    Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm)
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().height(64.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.Bottom
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        weeklyFlow.forEach { value ->
-                            val barHeight = (12f + (kotlin.math.abs(value).toFloat() / chartScale.toFloat()) * 48f)
-                                .coerceIn(12f, 60f)
-                            Surface(
-                                modifier = Modifier.weight(1f).height(barHeight.dp),
-                                color = if (value >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-                            ) {}
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("جریان خالص هفت روز اخیر", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "مقایسهٔ ورود و خروج روزانه",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            color = if (weeklyNet >= 0L) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                (if (weeklyNet > 0L) "+" else "") +
+                                    MoneyFormat.formatToman(weeklyNet) + " " + MoneyFormat.currencyLabel(),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (weeklyNet >= 0L) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
                     }
-                    Text("سبز: خالص مثبت · قرمز: خالص منفی",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("＋ ثبت تراکنش") }
-                OutlinedButton(onClick = onGoToTransactions, modifier = Modifier.weight(1f)) { Text("تراکنش‌ها") }
-            }
-            OutlinedButton(onClick = onGoToAccounts, modifier = Modifier.fillMaxWidth()) { Text("مدیریت حساب‌ها و انتقال وجه") }
-        }
-        item { BankSmsHomeCard(records = bankSmsRecords, onOpen = onGoToBankSms) }
-        item { SectionTitle("موجودی حساب‌ها") }
-        items(accounts, key = { it.id }) { account ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(15.dp)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text(account.name, fontWeight = FontWeight.SemiBold)
-                        Text(accountTypeLabel(account.type), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Row(
+                        Modifier.fillMaxWidth().height(94.dp),
+                        horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.xs),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        weeklyFlow.forEach { (dayLabel, value) ->
+                            val barHeight = if (value == 0L) 5f else
+                                (8f + (kotlin.math.abs(value.toDouble()) / chartScale * 58.0).toFloat())
+                                    .coerceIn(8f, 66f)
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(70.dp),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(.56f).height(barHeight.dp),
+                                        color = if (value >= 0L) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.error,
+                                        shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)
+                                    ) {}
+                                }
+                                Text(
+                                    dayLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
-                    Text("${MoneyFormat.formatTomanWithWords(accountBalances[account.id] ?: account.openingBalance)}",
-                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.md)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                Modifier.width(8.dp).height(8.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(50)
+                            ) {}
+                            Text("خالص مثبت", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                Modifier.width(8.dp).height(8.dp),
+                                color = MaterialTheme.colorScheme.error,
+                                shape = RoundedCornerShape(50)
+                            ) {}
+                            Text("خالص منفی", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
-        item { SectionTitle("آخرین تراکنش‌ها") }
-        if (entries.isEmpty()) item { EmptyCard("هنوز تراکنشی ثبت نشده است", "اولین درآمد یا هزینه را ثبت کن تا گزارش مالی‌ات شکل بگیرد.") }
-        else items(entries.take(5), key = { it.id }) { EntryRow(it, accounts.firstOrNull { a -> a.id == it.accountId }?.name.orEmpty()) }
-        item { SectionTitle("هدف‌های پس‌انداز") }
-        if (goals.isEmpty()) item { EmptyCard("هنوز هدف پس‌اندازی نداری", "برای سفر، خرید وسیله یا صندوق اضطراری یک هدف بساز.") }
-        else items(goals.take(3), key = { it.id }) { GoalRow(it) }
+
+        item { BankSmsHomeCard(records = bankSmsRecords, onOpen = onGoToBankSms) }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionTitle("حساب‌های شما")
+                Text(
+                    "${accounts.size} حساب",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (accounts.isEmpty()) {
+            item {
+                EmptyCard(
+                    "هنوز حسابی نساخته‌ای",
+                    "حساب بانکی، کیف پول یا موجودی نقدی را اضافه کن تا ماندهٔ کل دقیق‌تر نمایش داده شود."
+                )
+            }
+        } else {
+            items(accounts, key = { it.id }) { account ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    account.name.trim().firstOrNull()?.toString() ?: "•",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(account.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    accountTypeLabel(account.type),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Text(
+                            MoneyFormat.formatToman(accountBalances[account.id] ?: account.openingBalance) +
+                                " " + MoneyFormat.currencyLabel(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionTitle("آخرین تراکنش‌ها")
+        }
+        if (entries.isEmpty()) {
+            item {
+                EmptyCard(
+                    "هنوز تراکنشی ثبت نشده است",
+                    "اولین درآمد یا هزینه را ثبت کن تا گزارش مالی‌ات شکل بگیرد."
+                )
+            }
+        } else {
+            items(entries.take(5), key = { it.id }) {
+                EntryRow(it, accounts.firstOrNull { account -> account.id == it.accountId }?.name.orEmpty())
+            }
+            item {
+                OutlinedButton(
+                    onClick = onGoToTransactions,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text("مشاهدهٔ همهٔ تراکنش‌ها")
+                }
+            }
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionTitle("هدف‌های پس‌انداز")
+                Text(
+                    "${goals.size} هدف",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (goals.isEmpty()) {
+            item {
+                EmptyCard("هنوز هدف پس‌اندازی نداری", "برای سفر، خرید وسیله یا صندوق اضطراری یک هدف بساز.")
+            }
+        } else {
+            items(goals.take(3), key = { it.id }) { GoalRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun HomeSummaryMetric(
+    label: String,
+    value: Long,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .76f),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(HesabKhaneSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                MoneyFormat.formatToman(value) + " " + MoneyFormat.currencyLabel(),
+                style = MaterialTheme.typography.titleSmall,
+                color = valueColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeActionTile(
+    title: String,
+    subtitle: String,
+    mark: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = MaterialTheme.shapes.large
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(HesabKhaneSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(mark, style = MaterialTheme.typography.headlineSmall, color = contentColor)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = contentColor)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = .78f))
+            }
+        }
     }
 }
 
