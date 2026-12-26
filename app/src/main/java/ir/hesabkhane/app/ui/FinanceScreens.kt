@@ -1038,6 +1038,7 @@ fun SavingsScreen(
     onWithdraw: (SavingGoal) -> Unit,
     onDelete: (SavingGoal) -> Unit
 ) {
+    var pendingGoalDelete by remember { mutableStateOf<SavingGoal?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -1058,12 +1059,20 @@ fun SavingsScreen(
                             OutlinedButton(onClick = { onEdit(goal) }) { Text("ویرایش") }
                             OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن") }
                             OutlinedButton(onClick = { onWithdraw(goal) }, enabled = withdrawable > 0L) { Text("برداشت") }
-                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { pendingGoalDelete = goal }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
             }
         }
+    }
+    pendingGoalDelete?.let { goal ->
+        ConfirmActionDialog(
+            title = "حذف هدف پس‌انداز؟",
+            message = "هدف حذف می‌شود و فقط ماندهٔ برداشت‌نشدهٔ آن به حساب‌های مبدأ برمی‌گردد. تراکنش‌ها و انتقال‌های قبلی پاک نمی‌شوند.",
+            onDismiss = { pendingGoalDelete = null },
+            onConfirm = { pendingGoalDelete = null; onDelete(goal) }
+        )
     }
 }
 @Composable
@@ -1148,6 +1157,7 @@ fun InstallmentsScreen(
     onDelete: (InstallmentPlan) -> Unit,
     onEnableReminders: () -> Unit
 ) {
+    var pendingPlanDelete by remember { mutableStateOf<InstallmentPlan?>(null) }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 20.dp),
@@ -1189,16 +1199,25 @@ fun InstallmentsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("پرداخت قسط") }
                         TextButton(onClick = { onEdit(plan) }) { Text("ویرایش") }
-                        TextButton(onClick = { onDelete(plan) }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { pendingPlanDelete = plan }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
         }
     }
+    pendingPlanDelete?.let { plan ->
+        ConfirmActionDialog(
+            title = "حذف برنامهٔ قسط؟",
+            message = "خود برنامه و یادآورهای آن حذف می‌شوند؛ تراکنش‌های پرداخت‌شده در دفتر باقی می‌مانند و دیگر به این برنامه متصل نخواهند بود.",
+            onDismiss = { pendingPlanDelete = null },
+            onConfirm = { pendingPlanDelete = null; onDelete(plan) }
+        )
+    }
 }
 
 @Composable
 fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem) -> Unit, onDelete: (AssetItem) -> Unit) {
+    var pendingAssetDelete by remember { mutableStateOf<AssetItem?>(null) }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 18.dp),
@@ -1222,11 +1241,19 @@ fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem)
                     if (asset.note.isNotBlank()) Text(asset.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Row(Modifier.align(Alignment.End)) {
                         TextButton(onClick = { onEdit(asset) }) { Text("ویرایش") }
-                        TextButton(onClick = { onDelete(asset) }) { Text("حذف دارایی", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { pendingAssetDelete = asset }) { Text("حذف دارایی", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
         }
+    }
+    pendingAssetDelete?.let { asset ->
+        ConfirmActionDialog(
+            title = "حذف دارایی؟",
+            message = "دارایی «" + asset.title + "» از فهرست ارزش دارایی‌ها حذف می‌شود. تراکنش‌های مالی مرتبط به‌صورت خودکار تغییر نمی‌کنند.",
+            onDismiss = { pendingAssetDelete = null },
+            onConfirm = { pendingAssetDelete = null; onDelete(asset) }
+        )
     }
 }
 
@@ -1515,6 +1542,7 @@ fun BackupScreen(
 
 @Composable
 private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
+    var showDeleteConfirmation by rememberSaveable(entry.id) { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(color = if (entry.isIncome) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
@@ -1533,11 +1561,19 @@ private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Un
                 if (onEdit != null || onDelete != null) {
                     Row {
                         if (onEdit != null) TextButton(onClick = onEdit) { Text("ویرایش", fontSize = 10.sp) }
-                        if (onDelete != null) TextButton(onClick = onDelete) { Text("حذف", color = MaterialTheme.colorScheme.error, fontSize = 10.sp) }
+                        if (onDelete != null) TextButton(onClick = { showDeleteConfirmation = true }) { Text("حذف", color = MaterialTheme.colorScheme.error, fontSize = 10.sp) }
                     }
                 }
             }
         }
+    }
+    if (showDeleteConfirmation && onDelete != null) {
+        ConfirmActionDialog(
+            title = "حذف تراکنش؟",
+            message = "تراکنش «" + entry.title + "» از دفتر حذف می‌شود. اگر به برنامهٔ قسط متصل باشد، شمارنده و مبلغ پرداخت‌شدهٔ همان برنامه نیز اصلاح می‌شود.",
+            onDismiss = { showDeleteConfirmation = false },
+            onConfirm = { showDeleteConfirmation = false; onDelete() }
+        )
     }
 }
 
