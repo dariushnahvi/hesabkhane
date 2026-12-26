@@ -107,7 +107,8 @@ private enum class Screen(val title: String, val mark: String) {
     SETTINGS("تنظیمات", "⚙"),
     BANK_SMS("پیامک بانکی", "▤"),
     CAPITAL("سرمایه", "◈"),
-    INSIGHTS("تحلیل هوشمند", "✦")
+    INSIGHTS("تحلیل هوشمند", "✦"),
+    BACKUP("پشتیبان‌گیری", "↻")
 }
 
 @Composable
@@ -187,6 +188,12 @@ fun HesabKhaneApp(
     var showBackupPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var backupAction by rememberSaveable { mutableStateOf("export") }
     var backupPassword by remember { mutableStateOf("") }
+    var lastBackupAt by rememberSaveable {
+        mutableStateOf(
+            context.getSharedPreferences("hesabkhane_local", Context.MODE_PRIVATE)
+                .getLong("backup_last_export_at", 0L).takeIf { it > 0L }
+        )
+    }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var marketLoading by remember { mutableStateOf(false) }
     var marketError by remember { mutableStateOf<String?>(null) }
@@ -1163,8 +1170,13 @@ fun HesabKhaneApp(
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                     it.write(encrypted)
                 } ?: error("فایل پشتیبان ایجاد نشد.")
-            }.onSuccess { message = "پشتیبان رمزگذاری‌شده ذخیره شد." }
-                .onFailure { message = it.message ?: "ساخت پشتیبان ناموفق بود." }
+            }.onSuccess {
+                val savedAt = System.currentTimeMillis()
+                context.getSharedPreferences("hesabkhane_local", Context.MODE_PRIVATE)
+                    .edit().putLong("backup_last_export_at", savedAt).apply()
+                lastBackupAt = savedAt
+                message = "پشتیبان رمزگذاری‌شده ذخیره شد."
+            }.onFailure { message = it.message ?: "ساخت پشتیبان ناموفق بود." }
         }
         backupPassword = ""
     }
@@ -1327,7 +1339,7 @@ fun HesabKhaneApp(
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name, Screen.BACKUP.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
@@ -1378,7 +1390,10 @@ fun HesabKhaneApp(
                         )
                         Screen.MORE -> MoreScreen(
                             onNavigate = { currentScreen = it },
-                            onExportCsv={kind->csvExportType=kind;csvLauncher.launch(when(kind){"accounts"->"hesabkhane-accounts.csv";"assets"->"hesabkhane-assets.csv";"installments"->"hesabkhane-installment-payments.csv";"reports"->"hesabkhane-reports.csv";else->"hesabkhane-transactions.csv"})},
+                            onExportCsv={kind->csvExportType=kind;csvLauncher.launch(when(kind){"accounts"->"hesabkhane-accounts.csv";"assets"->"hesabkhane-assets.csv";"installments"->"hesabkhane-installment-payments.csv";"reports"->"hesabkhane-reports.csv";else->"hesabkhane-transactions.csv"})}
+                        )
+                        Screen.BACKUP -> BackupScreen(
+                            lastBackupAt = lastBackupAt,
                             onBackup = { backupAction = "export"; showBackupPasswordDialog = true },
                             onRestore = { backupAction = "import"; showBackupPasswordDialog = true }
                         )

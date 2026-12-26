@@ -709,7 +709,7 @@ fun MarketScreen(
 }
 
 @Composable
-fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()->Unit,onRestore:()->Unit) {
+fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit) {
     val options = listOf(
         Triple("پس‌انداز", "هدف‌های پس‌انداز و پیشرفت", "SAVINGS"),
         Triple("گزارش‌ها","گزارش بازهٔ دلخواه و مقایسهٔ دوره‌ها","REPORTS"),
@@ -723,6 +723,7 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()-
         Triple("تراکنش‌های تکرارشونده","ثبت نوبت‌های دوره‌ای پس از تأیید","RECURRING"),
         Triple("قبض‌ها و بدهی‌ها","سررسید، تعویق و ثبت پرداخت","BILLS"),
         Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی سفارشی","CATEGORIES"),
+        Triple("پشتیبان‌گیری و بازیابی","ذخیره یا برگرداندن امن اطلاعات","BACKUP"),
         Triple("تنظیمات","واحد پول، تقویم، حریم خصوصی و قفل","SETTINGS"),
         Triple("دستیار پیامک‌های بانکی","تشخیص پیامک، ثبت تأییدی و تطبیق موجودی","BANK_SMS")
     )
@@ -742,15 +743,94 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit,onBackup:()-
                 }
             }
         }
-        item { SectionTitle("خروجی و پشتیبان‌گیری") }
+        item { SectionTitle("خروجی فایل‌ها") }
         item {
             Button(onClick={onExportCsv("entries")},modifier=Modifier.fillMaxWidth()){Text("خروجی تراکنش‌ها (CSV)")}
             OutlinedButton(onClick={onExportCsv("accounts")},modifier=Modifier.fillMaxWidth()){Text("خروجی حساب‌ها (CSV)")}
             OutlinedButton(onClick={onExportCsv("assets")},modifier=Modifier.fillMaxWidth()){Text("خروجی دارایی‌ها (CSV)")}
             OutlinedButton(onClick={onExportCsv("installments")},modifier=Modifier.fillMaxWidth()){Text("خروجی پرداخت اقساط (CSV)")}
             OutlinedButton(onClick={onExportCsv("reports")},modifier=Modifier.fillMaxWidth()){Text("خروجی خلاصهٔ گزارش (CSV)")}
-            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("ساخت پشتیبان رمزگذاری‌شده") }
-            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Text("بازیابی پشتیبان رمزگذاری‌شده") }
+        }
+    }
+}
+
+@Composable
+fun BackupScreen(
+    lastBackupAt: Long?,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text(
+                "پشتیبان‌گیری و بازیابی",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("وضعیت پشتیبان", fontWeight = FontWeight.Bold, color = Ink)
+                    if (lastBackupAt == null) {
+                        Text("هنوز نسخهٔ پشتیبانی نساخته‌ای.", color = Muted, fontSize = 13.sp)
+                    } else {
+                        Text("آخرین پشتیبان با موفقیت در ${formatDate(lastBackupAt)} ساخته شد.", color = Ink, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("تهیه نسخهٔ پشتیبان", fontWeight = FontWeight.Bold, color = Ink)
+                    Text("یک فایل رمزگذاری‌شده از اطلاعات حساب‌خانه بساز و در محل دلخواه ذخیره کن.", color = Muted, fontSize = 12.sp)
+                    Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
+                        Text("ساخت نسخهٔ پشتیبان")
+                    }
+                }
+            }
+        }
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("بازیابی اطلاعات", fontWeight = FontWeight.Bold, color = Ink)
+                    Text("فایل پشتیبان را انتخاب کن تا پیش از جایگزینی اطلاعات، محتوای آن را بررسی کنی.", color = Muted, fontSize = 12.sp)
+                    OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
+                        Text("بازیابی از فایل پشتیبان")
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                "رمز پشتیبان را جداگانه و در جای امن نگه دار. بدون آن، بازکردن فایل ممکن نیست.",
+                color = Muted,
+                fontSize = 11.sp
+            )
         }
     }
 }
