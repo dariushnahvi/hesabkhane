@@ -1,5 +1,12 @@
 package ir.hesabkhane.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import android.app.Activity
 import android.content.Context
 
@@ -1342,7 +1349,15 @@ fun HesabKhaneApp(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 11.sp)
                         }
                     }
-                    when (Screen.valueOf(currentScreen)) {
+                    AnimatedContent(
+                        targetState = currentScreen,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInHorizontally { width -> width / 24 }) togetherWith
+                                (fadeOut(tween(135)) + slideOutHorizontally { width -> -width / 24 })
+                        },
+                        label = "screen-transition"
+                    ) { activeScreen ->
+                    when (Screen.valueOf(activeScreen)) {
                         Screen.HOME -> HomeScreen(
                             entries, goals, income, expense, balance, accounts, accountBalances,
                             bankSmsRecords = bankSmsRecords,
@@ -1524,6 +1539,7 @@ fun HesabKhaneApp(
                             onRefresh = { scope.launch { refreshRates() } },
                             onOpenSource = { uriHandler.openUri("https://nerkhara.com/en/api/") }
                         )
+                    }
                     }
                 }
             }

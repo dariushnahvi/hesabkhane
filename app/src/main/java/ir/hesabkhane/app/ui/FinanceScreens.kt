@@ -1,8 +1,17 @@
 package ir.hesabkhane.app.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
@@ -27,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -233,13 +242,16 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
-                    Text(
-                        MoneyFormat.formatToman(balance) + " " + MoneyFormat.currencyLabel(),
+                    AnimatedMoneyText(
+                        value = balance,
+                        includeCurrencyLabel = true,
                         style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    Text(
-                        MoneyFormat.amountInWords(balance) + " " + MoneyFormat.currencyLabel(),
+                    AnimatedMoneyText(
+                        value = balance,
+                        wordsOnly = true,
+                        includeCurrencyLabel = true,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .82f)
                     )
@@ -593,8 +605,9 @@ private fun HomeSummaryMetric(
         ) {
             Text(label, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                MoneyFormat.formatToman(value) + " " + MoneyFormat.currencyLabel(),
+            AnimatedMoneyText(
+                value = value,
+                includeCurrencyLabel = true,
                 style = MaterialTheme.typography.titleSmall,
                 color = valueColor
             )
@@ -612,8 +625,24 @@ private fun HomeActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) .97f else 1f,
+        animationSpec = tween(durationMillis = 105),
+        label = "home-action-press"
+    )
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = MaterialTheme.shapes.large
     ) {
@@ -990,7 +1019,11 @@ fun ReportsScreen(entries:List<FinanceEntry>,assets:List<AssetItem>) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Text(category,fontWeight=FontWeight.Medium);Text("${MoneyFormat.formatTomanWithWords(amount)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                 }
-                LinearProgressIndicator(progress={(amount.toFloat()/maxCategory).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary)
+                AnimatedProgressIndicator(
+                    progress = (amount.toFloat() / maxCategory).coerceIn(0f, 1f),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -1050,8 +1083,9 @@ fun InstallmentsScreen(
                     Text("پرداخت‌شده: ${plan.paidPeriods} از ${plan.totalPeriods} قسط", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("باقی‌مانده: ${MoneyFormat.formatTomanWithWords(remainingAmount)}", fontWeight = FontWeight.SemiBold)
                     if (remainingCount > 0) Text("سررسید بعدی: ${formatDate(plan.nextDueAt)}", color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    LinearProgressIndicator(
-                        progress = { if (plan.totalPeriods <= 0) 0f else (plan.paidPeriods.toFloat() / plan.totalPeriods).coerceIn(0f, 1f) },
+                    AnimatedProgressIndicator(
+                        progress = if (plan.totalPeriods <= 0) 0f else
+                            (plan.paidPeriods.toFloat() / plan.totalPeriods).coerceIn(0f, 1f),
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1100,6 +1134,43 @@ fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem)
 }
 
 @Composable
+private fun MarketRateSkeletonCard() {
+    val transition = rememberInfiniteTransition(label = "market-skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = .32f,
+        targetValue = .72f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 820),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "market-skeleton-alpha"
+    )
+    val skeletonColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier.fillMaxWidth(.34f).height(13.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(skeletonColor)
+            )
+            Box(
+                Modifier.fillMaxWidth(.62f).height(24.dp)
+                    .clip(RoundedCornerShape(7.dp)).background(skeletonColor)
+            )
+            Box(
+                Modifier.fillMaxWidth(.46f).height(11.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(skeletonColor)
+            )
+        }
+    }
+}
+
+@Composable
 fun MarketScreen(
     rates: List<MarketRate>,
     loading: Boolean,
@@ -1119,6 +1190,9 @@ fun MarketScreen(
                 Button(onClick = onRefresh, enabled = !loading) { Text(if (loading) "در حال دریافت..." else "به‌روزرسانی") }
             }
             Text("نرخ‌های بازار آزاد تهران؛ واحد قیمت‌های داخلی ${MoneyFormat.currencyLabel()} است.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        if (rates.isEmpty() && loading) {
+            items(3) { MarketRateSkeletonCard() }
         }
         if (error != null) item { EmptyCard("دریافت نرخ ناموفق بود", error) }
         if (rates.isEmpty() && !loading) item { EmptyCard("هنوز نرخی دریافت نشده", "اتصال اینترنت را بررسی و دوباره به‌روزرسانی کن.") }
@@ -1321,10 +1395,23 @@ private fun GoalProgress(goal: SavingGoal) {
     val fraction = if (goal.targetAmount <= 0) 0f else (goal.savedAmount.toFloat() / goal.targetAmount).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${MoneyFormat.formatTomanWithWords(goal.savedAmount)}", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("از ${MoneyFormat.formatTomanWithWords(goal.targetAmount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            AnimatedMoneyText(
+                value = goal.savedAmount,
+                includeWords = true,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
+            AnimatedMoneyText(
+                value = goal.targetAmount,
+                includeWords = true,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+        AnimatedProgressIndicator(progress = fraction, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
         Text("${(fraction * 100).toInt()}٪ تکمیل شده", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1334,7 +1421,15 @@ private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: 
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            Text("${MoneyFormat.formatTomanWithWords(value)}", color = valueColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            AnimatedMoneyText(
+                value = value,
+                includeWords = true,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = valueColor
+            )
         }
     }
 }
