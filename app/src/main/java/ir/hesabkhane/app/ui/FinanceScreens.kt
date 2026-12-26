@@ -198,7 +198,7 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50)) {
                     Text(pendingCount.toString() + " بررسی‌نشده", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         fontSize = 10.sp, color = if (pendingCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.secondary)
