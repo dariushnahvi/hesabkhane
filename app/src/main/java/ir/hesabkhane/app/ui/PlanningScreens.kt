@@ -49,7 +49,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
         items(budgets,key={it.id}) { budget ->
             val spent=spentRows.filter{it.category.equals(budget.category,true)}.sumOf{it.amount}
             val ratio=spent.toDouble()/budget.monthlyLimit
-            val tone=if(ratio>=1) MaterialTheme.colorScheme.error else if(ratio>=.8) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
+            val tone=if(ratio>=1) MaterialTheme.colorScheme.error else if(ratio>=.8) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
