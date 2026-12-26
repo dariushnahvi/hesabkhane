@@ -489,6 +489,7 @@ private fun SmsSectionToggle(
 @Composable
 private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
+    var showDeleteConfirmation by rememberSaveable(record.id) { mutableStateOf(false) }
     val statusColor=when(record.status) {
         BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.primary
         BankSmsStatus.SUSPICIOUS->MaterialTheme.colorScheme.error
@@ -574,13 +575,21 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,
                 verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick=onDelete){Text("حذف",color=MaterialTheme.colorScheme.error,fontSize=10.sp)}
+                TextButton(onClick={showDeleteConfirmation=true}){Text("حذف",color=MaterialTheme.colorScheme.error,fontSize=10.sp)}
                 if(record.status==BankSmsStatus.PENDING||record.status==BankSmsStatus.SUSPICIOUS) {
                     TextButton(onClick=onIgnore){Text("نادیده‌گرفتن",fontSize=10.sp)}
                     Button(onClick=onReview){Text("بررسی و ثبت")}
                 }
             }
         }
+    }
+    if (showDeleteConfirmation) {
+        ConfirmActionDialog(
+            title = "حذف رکورد پیامک؟",
+            message = "این پیامک از مرکز پیامک‌ها حذف می‌شود. اگر قبلاً برای آن تراکنشی در دفتر ثبت شده باشد، آن تراکنش و اطلاعات مالی مرتبط حذف نخواهند شد.",
+            onDismiss = { showDeleteConfirmation = false },
+            onConfirm = { showDeleteConfirmation = false; onDelete() }
+        )
     }
 }
 
