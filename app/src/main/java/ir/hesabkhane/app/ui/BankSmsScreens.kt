@@ -231,7 +231,7 @@ fun BankSmsAssistantScreen(
                     color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
             }
             items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
-                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(16.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text(MoneyFormat.formatTomanWithWords(pair.amountToman),
                             fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
@@ -302,7 +302,7 @@ fun BankSmsAssistantScreen(
             }
         }
         if(visibleRecords.isEmpty()) item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Text(if(records.isEmpty())
                     "هنوز پیامکی وارد نشده است. یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار."
                     else "در این دسته پیامکی وجود ندارد.",
@@ -360,7 +360,7 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
         BankSmsStatus.IGNORED->MaterialTheme.colorScheme.onSurfaceVariant
         BankSmsStatus.PENDING->MaterialTheme.colorScheme.tertiary
     }
-    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Text(record.bankName,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
@@ -391,7 +391,7 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
 private fun BankReconciliationCard(
     link:BankAccountLink,financeAccountName:String,ledgerBalance:Long,difference:Long?,onAdjust:()->Unit
 ) {
-    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text(link.accountTitle,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
             Text(link.maskedAccountNumber + " · " + financeAccountName,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
