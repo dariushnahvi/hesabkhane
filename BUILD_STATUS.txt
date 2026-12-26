@@ -1,10 +1,18 @@
-HesabKhane 1.6.4 (versionCode 25)
+HesabKhane 1.6.5 (versionCode 26)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Bank SMS center and navigation redesign (1.6.5):
+- Reorganized the bank SMS screen with a privacy-focused header, live summary counts, clearer transaction cards, semantic status chips and visually separated amounts.
+- Collapsible import, bank/card management, reconciliation, balance history and internal-transfer suggestions keep the primary message list easier to reach.
+- Search and existing bank/kind/status/amount filters retained; kind and status chips scroll horizontally on narrow screens.
+- Redesigned the More menu into a visual tool-card grid and improved selected/unselected bottom-navigation treatment.
+- SMS parsing, local storage, permission behavior, manual registration confirmation, masked-card presentation and backup schema remain unchanged.
+- Registered SMS records cannot be re-registered from the review dialog.
 
 Transaction screen responsive layout (1.6.4):
 - Period filter chips use a wrapping multi-row layout on narrow screens; labels remain single-line and readable.
