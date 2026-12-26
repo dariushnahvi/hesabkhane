@@ -75,7 +75,7 @@ fun CategoryBudgetDialog(initial:CategoryBudget?,categories:List<String>,onDismi
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"بودجهٔ جدید" else "ویرایش بودجه")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
-            Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=Color.Gray)
+            Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به ${MoneyFormat.currencyLabel()}")},singleLine=true)
         }},
         confirmButton={TextButton(onClick={if(category.isNotBlank()&&parsed!=null&&parsed>0)onSave(category.trim(),parsed)},
