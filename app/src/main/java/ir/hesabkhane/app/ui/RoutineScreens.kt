@@ -80,7 +80,7 @@ fun RecurringScreen(
         if(rules.isEmpty()) item { Text("هنوز قاعده‌ای ثبت نشده است.",modifier=Modifier.padding(18.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
         items(rules,key={it.id}) { rule ->
             val due=rule.nextDueAt<=System.currentTimeMillis()
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(rule.title,fontWeight=FontWeight.Bold)
@@ -181,7 +181,7 @@ fun BillsScreen(
         if(bills.isEmpty()) item { Text("یادآوری ثبت نشده است.",modifier=Modifier.padding(18.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
         items(bills.sortedBy{it.dueAt},key={it.id}) { bill ->
             val late=!bill.paid&&bill.dueAt<System.currentTimeMillis()
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(bill.title,fontWeight=FontWeight.Bold)
@@ -300,7 +300,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("فضای خانوادگی",fontWeight=FontWeight.Bold)
                     Text("نام این دفتر مشترک فقط روی همین دستگاه ذخیره می‌شود؛ حساب‌های جداگانه یا همگام‌سازی ابری ایجاد نمی‌کند.",
@@ -339,7 +339,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -360,7 +360,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("اعلان‌ها",fontWeight=FontWeight.Bold)
                     Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -369,7 +369,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("حریم خصوصی",fontWeight=FontWeight.Bold)
                     Text("اطلاعات مالی روی همین دستگاه ذخیره می‌شوند. همگام‌سازی ابری فعال نیست؛ فایل CSV رمزگذاری نمی‌شود.",
@@ -382,7 +382,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("قفل برنامه",fontWeight=FontWeight.Bold)
                     Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -549,7 +549,7 @@ fun WelcomeLoginScreen(
                         Card(
                             modifier=Modifier.fillMaxWidth(),
                             colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
-                            shape=RoundedCornerShape(24.dp),
+                            shape=MaterialTheme.shapes.extraLarge,
                             elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
                         ) {
                             Column(
