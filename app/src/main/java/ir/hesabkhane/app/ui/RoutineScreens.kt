@@ -292,16 +292,16 @@ fun SettingsScreen(
 ) {
     val uriHandler=LocalUriHandler.current
     var familyName by rememberSaveable(settings.familyName) { mutableStateOf(settings.familyName) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(HesabKhaneSpacing.sm)) {
         item {
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
-                Text("حساب‌خانه · نسخهٔ ۱٫۶٫۰",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("تنظیمات",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=HesabKhaneSpacing.sm))
+                Text("حساب‌خانه · نسخهٔ ۱٫۶٫۰",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("فضای خانوادگی",fontWeight=FontWeight.Bold)
                     Text("نام این دفتر مشترک فقط روی همین دستگاه ذخیره می‌شود؛ حساب‌های جداگانه یا همگام‌سازی ابری ایجاد نمی‌کند.",
                         fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -322,7 +322,7 @@ fun SettingsScreen(
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("ظاهر برنامه",fontWeight=FontWeight.Bold)
                     Text("حالت نمایش حساب‌خانه را مستقل از تنظیمات ظاهری گوشی انتخاب کن.",
                         fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -340,7 +340,7 @@ fun SettingsScreen(
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         if(settings.currencyUnit=="toman") Button(onClick={onCurrency("toman")},modifier=Modifier.weight(1f)){Text("${MoneyFormat.currencyLabel()}")}
@@ -361,7 +361,7 @@ fun SettingsScreen(
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("اعلان‌ها",fontWeight=FontWeight.Bold)
                     Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth()){Text(if(remindersEnabled)"به‌روزرسانی وضعیت اعلان‌ها" else "فعال‌سازی اعلان‌ها")}
@@ -370,7 +370,7 @@ fun SettingsScreen(
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("حریم خصوصی",fontWeight=FontWeight.Bold)
                     Text("اطلاعات مالی روی همین دستگاه ذخیره می‌شوند. همگام‌سازی ابری فعال نیست؛ فایل CSV رمزگذاری نمی‌شود.",
                         fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -383,7 +383,7 @@ fun SettingsScreen(
         }
         item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(HesabKhaneSpacing.md),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("قفل برنامه",fontWeight=FontWeight.Bold)
                     Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick=onSetPin,modifier=Modifier.fillMaxWidth()){Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")}
