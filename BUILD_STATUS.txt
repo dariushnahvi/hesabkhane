@@ -1,10 +1,17 @@
-HesabKhane 1.5.1 (versionCode 20)
+HesabKhane 1.6.0 (versionCode 21)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Design system and appearance (1.6.0):
+- Central Material 3 color palettes, semantic finance colors, typography, rounded-corner tokens and spacing tokens.
+- User-selectable System / Light / Dark appearance stored in the existing encrypted local user settings.
+- Old settings and backups without themeMode continue to load with System as the default; backup format and finance storage schema are unchanged.
+- Main finance, planning, recurring/reminder, and bank SMS screens consume shared semantic colors; native Android window and splash resources include day/night variants.
+- No existing finance feature, navigation route, backup format, encryption behavior or data model was removed.
 Android Gradle Plugin: 9.4.1
 Gradle: 9.6.0
 Compose BOM: 2026.04.01
