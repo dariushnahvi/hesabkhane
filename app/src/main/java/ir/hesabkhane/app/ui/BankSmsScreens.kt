@@ -68,7 +68,7 @@ fun BankSmsAssistantScreen(
     records:List<BankSmsRecord>, banks:List<BankProfile>, bankLinks:List<BankAccountLink>,
     cards:List<BankCard>, balanceHistory:List<BankBalanceHistory>,
     financeAccounts:List<FinanceAccount>, ledgerBalances:Map<String,Long>,
-    readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean,
+    readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean, scanInProgress:Boolean,
     onScanInbox:()->Unit, onSmartCleanup:()->Unit, onRequestSmsPermissions:()->Unit,
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
     onAddCard:(String,String,String)->Unit, onEditCard:(BankCard,String,String,String)->Unit,
@@ -194,13 +194,31 @@ fun BankSmsAssistantScreen(
                         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-                            Button(onClick=onScanInbox,enabled=readPermission,modifier=Modifier.fillMaxWidth()) {
-                                Text(if(readPermission)"بررسی ۵۰۰ پیامک اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
+                            Button(
+                                onClick=onScanInbox,
+                                enabled=readPermission && !scanInProgress,
+                                modifier=Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    when {
+                                        scanInProgress -> "در حال بررسی پیامک‌ها..."
+                                        readPermission -> "بررسی ۵۰۰ پیامک اخیر صندوق ورودی"
+                                        else -> "خواندن صندوق ورودی فعال نیست"
+                                    }
+                                )
                             }
                             Text("فقط پیامک‌های دارای ساختار بانکی به فهرست دستیار اضافه می‌شوند؛ پیام‌های شخصی، تبلیغاتی و رمزهای یک‌بارمصرف کنار گذاشته می‌شوند.",
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                            OutlinedButton(onClick=onSmartCleanup,modifier=Modifier.fillMaxWidth()) {
-                                Text("بازبینی هوشمند پیامک‌های مشکوک قبلی")
+                            OutlinedButton(
+                                onClick=onSmartCleanup,
+                                enabled=records.any { it.status == BankSmsStatus.SUSPICIOUS },
+                                modifier=Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if(records.any { it.status == BankSmsStatus.SUSPICIOUS })
+                                        "بازبینی هوشمند پیامک‌های مشکوک قبلی"
+                                    else "پیامک مشکوکی برای بازبینی وجود ندارد"
+                                )
                             }
                             Text(
                                 if(liveReceiveEnabled && receivePermission) "دریافت پیامک جدید فعال است."
