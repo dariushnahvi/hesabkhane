@@ -63,12 +63,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val AppGreen = Color(0xFF176B55)
-private val SoftGreen = Color(0xFFE7F2ED)
-private val AppRed = Color(0xFFC34A4A)
-private val Ink = Color(0xFF202A26)
-private val Muted = Color(0xFF738079)
-
 @Composable
 fun HomeScreen(
     entries: List<FinanceEntry>,
@@ -110,9 +104,9 @@ fun HomeScreen(
             Card(
                 modifier = Modifier.fillMaxWidth().background(
                     Brush.linearGradient(listOf(Color(0xFF14233E), Color(0xFF2B5B83))),
-                    RoundedCornerShape(24.dp)
+                    MaterialTheme.shapes.extraLarge
                 ),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)
             ) {
                 Column(Modifier.padding(20.dp)) {
@@ -148,7 +142,7 @@ fun HomeScreen(
                                 .coerceIn(12f, 60f)
                             Surface(
                                 modifier = Modifier.weight(1f).height(barHeight.dp),
-                                color = if (value >= 0L) Color(0xFF2C9B79) else Color(0xFFCE6666),
+                                color = if (value >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
                             ) {}
                         }
@@ -172,10 +166,10 @@ fun HomeScreen(
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text(account.name, fontWeight = FontWeight.SemiBold)
-                        Text(accountTypeLabel(account.type), color = Muted, fontSize = 11.sp)
+                        Text(accountTypeLabel(account.type), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Text("${MoneyFormat.formatTomanWithWords(accountBalances[account.id] ?: account.openingBalance)}",
-                        color = AppGreen, fontWeight = FontWeight.Bold)
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -203,32 +197,32 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = Color(0xFF17385F))
-                Surface(color = if (pendingCount > 0) Color(0xFFFFF1D8) else Color(0xFFE7F3EE),
+                Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50)) {
                     Text(pendingCount.toString() + " بررسی‌نشده", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        fontSize = 10.sp, color = if (pendingCount > 0) Color(0xFF936119) else AppGreen)
+                        fontSize = 10.sp, color = if (pendingCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
             if (latest == null) {
                 Text("هنوز پیامکی وارد نشده است. پیامک بانک را با حساب‌خانه به اشتراک بگذار.",
-                    color = Muted, fontSize = 11.sp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             } else {
-                Text(latest.bankName + " · " + latest.kind.name.replace('_', ' '), color = Muted, fontSize = 10.sp)
+                Text(latest.bankName + " · " + latest.kind.name.replace('_', ' '), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 latest.amount?.let { raw ->
                     val toman = BankSmsParser.toToman(raw, latest.amountUnit)
                     if (toman != null) {
                         Text(MoneyFormat.formatToman(toman) + " " + MoneyFormat.currencyLabel(),
-                            color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(MoneyFormat.amountInWords(toman) + " " + MoneyFormat.currencyLabel(),
-                            color = Muted, fontSize = 10.sp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     } else {
                         val unit = when (latest.amountUnit) {
                             BankSmsUnit.RIAL -> "ریال"
                             BankSmsUnit.TOMAN -> "تومان"
                             BankSmsUnit.UNKNOWN -> "واحد نامشخص"
                         }
-                        Text(MoneyFormat.formatRawAmountWithWords(raw, unit), color = AppGreen,
+                        Text(MoneyFormat.formatRawAmountWithWords(raw, unit), color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     }
                 }
@@ -334,9 +328,9 @@ fun TransactionsScreen(
             }
         }
         if (invalidCustomRange && periodFilter == "custom") {
-            Text("تاریخ شروع باید قبل از تاریخ پایان باشد.", color = AppRed, fontSize = 11.sp)
+            Text("تاریخ شروع باید قبل از تاریخ پایان باشد.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
         }
-        Text("${filteredEntries.size} تراکنش", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+        Text("${filteredEntries.size} تراکنش", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
         when {
             entries.isEmpty() -> EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
             filteredEntries.isEmpty() -> EmptyCard("تراکنشی پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.")
@@ -427,13 +421,13 @@ fun AccountsScreen(
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(account.name, fontWeight = FontWeight.Bold)
-                        Text(accountTypeLabel(account.type), color = Muted, fontSize = 11.sp)
-                        Text("موجودی اولیه: ${MoneyFormat.formatTomanWithWords(account.openingBalance)}", color = Muted, fontSize = 10.sp)
+                        Text(accountTypeLabel(account.type), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text("موجودی اولیه: ${MoneyFormat.formatTomanWithWords(account.openingBalance)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${MoneyFormat.formatTomanWithWords(accountBalances[account.id] ?: account.openingBalance)}",
-                            color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("${MoneyFormat.currencyLabel()}", color = Muted, fontSize = 10.sp)
+                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("${MoneyFormat.currencyLabel()}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                         TextButton(onClick = { onEdit(account) }) { Text("ویرایش حساب") }
                     }
                 }
@@ -448,9 +442,9 @@ fun AccountsScreen(
                     Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${accountsById[transfer.fromAccountId]?.name ?: "حساب حذف‌شده"} ← ${accountsById[transfer.toAccountId]?.name ?: "حساب حذف‌شده"}",
                             fontWeight = FontWeight.SemiBold)
-                        Text("${MoneyFormat.formatTomanWithWords(transfer.amount)}", color = AppGreen, fontWeight = FontWeight.Bold)
-                        if (transfer.note.isNotBlank()) Text(transfer.note, color = Muted, fontSize = 11.sp)
-                        Text(formatDate(transfer.createdAt), color = Muted, fontSize = 10.sp)
+                        Text("${MoneyFormat.formatTomanWithWords(transfer.amount)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        if (transfer.note.isNotBlank()) Text(transfer.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Text(formatDate(transfer.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                 }
             }
@@ -482,14 +476,14 @@ fun SavingsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(goal.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("آخرین حساب واریز: ${accounts.firstOrNull { it.id == goal.accountId }?.name ?: "نامشخص"}", color = Muted, fontSize = 11.sp)
+                        Text("آخرین حساب واریز: ${accounts.firstOrNull { it.id == goal.accountId }?.name ?: "نامشخص"}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         GoalProgress(goal)
-                        Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatTomanWithWords(withdrawable)}", color = Muted, fontSize = 11.sp)
+                        Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatTomanWithWords(withdrawable)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { onEdit(goal) }) { Text("ویرایش") }
                             OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن") }
                             OutlinedButton(onClick = { onWithdraw(goal) }, enabled = withdrawable > 0L) { Text("برداشت") }
-                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = AppRed) }
+                            TextButton(onClick = { onDelete(goal) }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
@@ -525,29 +519,29 @@ fun ReportsScreen(entries:List<FinanceEntry>,assets:List<AssetItem>) {
             }
         }
         item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            MetricCard("درآمد",income,AppGreen,Modifier.weight(1f));MetricCard("هزینه",expense,AppRed,Modifier.weight(1f))
+            MetricCard("درآمد",income,MaterialTheme.colorScheme.primary,Modifier.weight(1f));MetricCard("هزینه",expense,MaterialTheme.colorScheme.error,Modifier.weight(1f))
         } }
-        item { MetricCard("خالص این بازه",income-expense,if(income>=expense)AppGreen else AppRed,Modifier.fillMaxWidth()) }
+        item { MetricCard("خالص این بازه",income-expense,if(income>=expense)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,Modifier.fillMaxWidth()) }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("مقایسه با بازهٔ قبلی هم‌طول",fontWeight=FontWeight.Bold)
-                    Text("درآمد قبلی: ${MoneyFormat.formatTomanWithWords(oldIncome)}",color=Muted,fontSize=11.sp)
-                    Text("هزینهٔ قبلی: ${MoneyFormat.formatTomanWithWords(oldExpense)}",color=Muted,fontSize=11.sp)
+                    Text("درآمد قبلی: ${MoneyFormat.formatTomanWithWords(oldIncome)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+                    Text("هزینهٔ قبلی: ${MoneyFormat.formatTomanWithWords(oldExpense)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Text("خالص قبلی: ${MoneyFormat.formatTomanWithWords(oldIncome-oldExpense)}",
-                        color=if(oldIncome>=oldExpense)AppGreen else AppRed,fontWeight=FontWeight.SemiBold)
+                        color=if(oldIncome>=oldExpense)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
                 }
             }
         }
-        item { MetricCard("ارزش تقریبی دارایی‌ها",assets.sumOf { it.estimatedValue },Ink,Modifier.fillMaxWidth()) }
+        item { MetricCard("ارزش تقریبی دارایی‌ها",assets.sumOf { it.estimatedValue },MaterialTheme.colorScheme.onSurface,Modifier.fillMaxWidth()) }
         item { SectionTitle("هزینه بر اساس دسته‌بندی") }
         if(categories.isEmpty()) item { EmptyCard("هزینه‌ای در این بازه ثبت نشده","بازهٔ گزارش یا تراکنش‌ها را بررسی کن.") }
         else items(categories,key={it.first}) { (category,amount)->
             Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                    Text(category,fontWeight=FontWeight.Medium);Text("${MoneyFormat.formatTomanWithWords(amount)}",color=Muted,fontSize=11.sp)
+                    Text(category,fontWeight=FontWeight.Medium);Text("${MoneyFormat.formatTomanWithWords(amount)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                 }
-                LinearProgressIndicator(progress={(amount.toFloat()/maxCategory).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=AppGreen)
+                LinearProgressIndicator(progress={(amount.toFloat()/maxCategory).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -599,23 +593,23 @@ fun InstallmentsScreen(
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text(plan.title, fontWeight = FontWeight.Bold)
                         Text(if (remainingCount == 0) "تسویه‌شده" else if (overdue) "سررسید گذشته" else "فعال",
-                            color = if (remainingCount == 0) AppGreen else if (overdue) AppRed else Muted, fontSize = 11.sp)
+                            color = if (remainingCount == 0) MaterialTheme.colorScheme.primary else if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Text("کل: ${MoneyFormat.formatTomanWithWords(plan.totalAmount)}", fontSize = 12.sp)
-                    Text("حساب پرداخت: ${accounts.firstOrNull { it.id == plan.accountId }?.name ?: "حساب نامشخص"}", color = Muted, fontSize = 11.sp)
-                    Text("هر قسط: ${MoneyFormat.formatTomanWithWords(plan.installmentAmount)}", color = Muted, fontSize = 11.sp)
-                    Text("پرداخت‌شده: ${plan.paidPeriods} از ${plan.totalPeriods} قسط", color = Muted, fontSize = 11.sp)
+                    Text("حساب پرداخت: ${accounts.firstOrNull { it.id == plan.accountId }?.name ?: "حساب نامشخص"}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("هر قسط: ${MoneyFormat.formatTomanWithWords(plan.installmentAmount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("پرداخت‌شده: ${plan.paidPeriods} از ${plan.totalPeriods} قسط", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("باقی‌مانده: ${MoneyFormat.formatTomanWithWords(remainingAmount)}", fontWeight = FontWeight.SemiBold)
-                    if (remainingCount > 0) Text("سررسید بعدی: ${formatDate(plan.nextDueAt)}", color = if (overdue) AppRed else Muted, fontSize = 11.sp)
+                    if (remainingCount > 0) Text("سررسید بعدی: ${formatDate(plan.nextDueAt)}", color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     LinearProgressIndicator(
                         progress = { if (plan.totalPeriods <= 0) 0f else (plan.paidPeriods.toFloat() / plan.totalPeriods).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
-                        color = AppGreen
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("پرداخت قسط") }
                         TextButton(onClick = { onEdit(plan) }) { Text("ویرایش") }
-                        TextButton(onClick = { onDelete(plan) }) { Text("حذف", color = AppRed) }
+                        TextButton(onClick = { onDelete(plan) }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -633,22 +627,22 @@ fun AssetsScreen(assets: List<AssetItem>, onAdd: () -> Unit, onEdit: (AssetItem)
         item {
             Text("دارایی‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
             Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("＋ ثبت دارایی") }
-            MetricCard("ارزش تقریبی کل", assets.sumOf { it.estimatedValue }, AppGreen, Modifier.fillMaxWidth())
+            MetricCard("ارزش تقریبی کل", assets.sumOf { it.estimatedValue }, MaterialTheme.colorScheme.primary, Modifier.fillMaxWidth())
         }
         if (assets.isEmpty()) item { EmptyCard("دارایی‌ای ثبت نشده", "طلا، خودرو، ملک یا سایر دارایی‌ها را با ارزش تقریبی ثبت کن.") }
         else items(assets, key = { it.id }) { asset ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(asset.title, fontWeight = FontWeight.Bold)
-                        Text(asset.kind, color = Muted, fontSize = 11.sp)
+                        Text(asset.kind, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
-                    Text("مقدار: ${asset.quantity}", color = Muted, fontSize = 11.sp)
-                    Text("${MoneyFormat.formatTomanWithWords(asset.estimatedValue)}", color = AppGreen, fontWeight = FontWeight.Bold)
-                    if (asset.note.isNotBlank()) Text(asset.note, color = Muted, fontSize = 11.sp)
+                    Text("مقدار: ${asset.quantity}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("${MoneyFormat.formatTomanWithWords(asset.estimatedValue)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    if (asset.note.isNotBlank()) Text(asset.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Row(Modifier.align(Alignment.End)) {
                         TextButton(onClick = { onEdit(asset) }) { Text("ویرایش") }
-                        TextButton(onClick = { onDelete(asset) }) { Text("حذف دارایی", color = AppRed) }
+                        TextButton(onClick = { onDelete(asset) }) { Text("حذف دارایی", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -675,35 +669,35 @@ fun MarketScreen(
                 Text("نرخ طلا و ارز", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Button(onClick = onRefresh, enabled = !loading) { Text(if (loading) "در حال دریافت..." else "به‌روزرسانی") }
             }
-            Text("نرخ‌های بازار آزاد تهران؛ واحد قیمت‌های داخلی ${MoneyFormat.currencyLabel()} است.", color = Muted, fontSize = 11.sp)
+            Text("نرخ‌های بازار آزاد تهران؛ واحد قیمت‌های داخلی ${MoneyFormat.currencyLabel()} است.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
         if (error != null) item { EmptyCard("دریافت نرخ ناموفق بود", error) }
         if (rates.isEmpty() && !loading) item { EmptyCard("هنوز نرخی دریافت نشده", "اتصال اینترنت را بررسی و دوباره به‌روزرسانی کن.") }
         items(rates, key = { it.id }) { rate ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(rate.name, fontWeight = FontWeight.SemiBold)
-                        if (rate.stale) Text("قدیمی", color = AppRed, fontSize = 10.sp)
+                        if (rate.stale) Text("قدیمی", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
                     }
                     val priceText = if (rate.unit == "IRT") "${MoneyFormat.formatTomanWithWords(rate.price.toLong())}"
                         else "${String.format(Locale.US, "%.2f", rate.price)} ${rate.unit}"
-                    Text(priceText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(priceText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     rate.changePercent?.let { change ->
                         Text(
                             "تغییر ۲۴ ساعته: ${String.format(Locale.US, "%.2f", change)}٪",
-                            color = if (change >= 0) AppGreen else AppRed,
+                            color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             fontSize = 11.sp
                         )
                     }
-                    Text("آخرین به‌روزرسانی: ${rate.updatedUtc.replace('T', ' ')} UTC", color = Muted, fontSize = 10.sp)
+                    Text("آخرین به‌روزرسانی: ${rate.updatedUtc.replace('T', ' ')} UTC", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
             }
         }
         item {
             TextButton(onClick = onOpenSource) { Text("منبع داده: نرخ‌آرا · مشاهدهٔ وب‌سایت") }
             Text("نرخ‌ها تقریبی و مربوط به بازار آزاد هستند؛ نرخ رسمی بانک مرکزی یا پیشنهاد معامله نیستند.",
-                color = Muted, fontSize = 10.sp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         }
     }
 }
@@ -734,11 +728,11 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit) {
     ) {
         item { Text("امکانات بیشتر", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
         items(options, key = { it.third }) { item ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
                 TextButton(onClick = { onNavigate(item.third) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(5.dp)) {
-                        Text(item.first, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(item.second, color = Muted, fontSize = 11.sp)
+                        Text(item.first, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(item.second, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -776,17 +770,17 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("وضعیت پشتیبان", fontWeight = FontWeight.Bold, color = Ink)
+                    Text("وضعیت پشتیبان", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     if (lastBackupAt == null) {
-                        Text("هنوز نسخهٔ پشتیبانی نساخته‌ای.", color = Muted, fontSize = 13.sp)
+                        Text("هنوز نسخهٔ پشتیبانی نساخته‌ای.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     } else {
-                        Text("آخرین پشتیبان با موفقیت در ${formatDate(lastBackupAt)} ساخته شد.", color = Ink, fontSize = 13.sp)
+                        Text("آخرین پشتیبان با موفقیت در ${formatDate(lastBackupAt)} ساخته شد.", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                     }
                 }
             }
@@ -794,14 +788,14 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("تهیه نسخهٔ پشتیبان", fontWeight = FontWeight.Bold, color = Ink)
-                    Text("یک فایل رمزگذاری‌شده از اطلاعات حساب‌خانه بساز و در محل دلخواه ذخیره کن.", color = Muted, fontSize = 12.sp)
+                    Text("تهیه نسخهٔ پشتیبان", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("یک فایل رمزگذاری‌شده از اطلاعات حساب‌خانه بساز و در محل دلخواه ذخیره کن.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
                         Text("ساخت نسخهٔ پشتیبان")
                     }
@@ -811,14 +805,14 @@ fun BackupScreen(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("بازیابی اطلاعات", fontWeight = FontWeight.Bold, color = Ink)
-                    Text("فایل پشتیبان را انتخاب کن تا پیش از جایگزینی اطلاعات، محتوای آن را بررسی کنی.", color = Muted, fontSize = 12.sp)
+                    Text("بازیابی اطلاعات", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("فایل پشتیبان را انتخاب کن تا پیش از جایگزینی اطلاعات، محتوای آن را بررسی کنی.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
                         Text("بازیابی از فایل پشتیبان")
                     }
@@ -828,7 +822,7 @@ fun BackupScreen(
         item {
             Text(
                 "رمز پشتیبان را جداگانه و در جای امن نگه دار. بدون آن، بازکردن فایل ممکن نیست.",
-                color = Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp
             )
         }
@@ -837,25 +831,25 @@ fun BackupScreen(
 
 @Composable
 private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = if (entry.isIncome) SoftGreen else Color(0xFFFFEEEE), shape = RoundedCornerShape(12.dp)) {
+            Surface(color = if (entry.isIncome) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
                 Text(if (entry.isIncome) "＋" else "−", modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    color = if (entry.isIncome) AppGreen else AppRed, fontSize = 19.sp)
+                    color = if (entry.isIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, fontSize = 19.sp)
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text(entry.title, fontWeight = FontWeight.SemiBold)
                 Text(listOf(entry.category, accountName, formatDate(entry.createdAt)).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = Muted, fontSize = 10.sp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${if (entry.isIncome) "+" else "−"}${MoneyFormat.formatTomanWithWords(entry.amount)}",
-                    color = if (entry.isIncome) AppGreen else AppRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    color = if (entry.isIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 if (onEdit != null || onDelete != null) {
                     Row {
                         if (onEdit != null) TextButton(onClick = onEdit) { Text("ویرایش", fontSize = 10.sp) }
-                        if (onDelete != null) TextButton(onClick = onDelete) { Text("حذف", color = AppRed, fontSize = 10.sp) }
+                        if (onDelete != null) TextButton(onClick = onDelete) { Text("حذف", color = MaterialTheme.colorScheme.error, fontSize = 10.sp) }
                     }
                 }
             }
@@ -865,7 +859,7 @@ private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Un
 
 @Composable
 private fun GoalRow(goal: SavingGoal) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(goal.title, fontWeight = FontWeight.SemiBold)
             GoalProgress(goal)
@@ -878,11 +872,11 @@ private fun GoalProgress(goal: SavingGoal) {
     val fraction = if (goal.targetAmount <= 0) 0f else (goal.savedAmount.toFloat() / goal.targetAmount).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${MoneyFormat.formatTomanWithWords(goal.savedAmount)}", color = AppGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("از ${MoneyFormat.formatTomanWithWords(goal.targetAmount)}", color = Muted, fontSize = 11.sp)
+            Text("${MoneyFormat.formatTomanWithWords(goal.savedAmount)}", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("از ${MoneyFormat.formatTomanWithWords(goal.targetAmount)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = AppGreen)
-        Text("${(fraction * 100).toInt()}٪ تکمیل شده", fontSize = 11.sp, color = Muted)
+        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+        Text("${(fraction * 100).toInt()}٪ تکمیل شده", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -898,9 +892,9 @@ private fun SummaryBox(label: String, value: Long, modifier: Modifier = Modifier
 
 @Composable
 private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(label, color = Muted, fontSize = 11.sp)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             Text("${MoneyFormat.formatTomanWithWords(value)}", color = valueColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
@@ -908,7 +902,7 @@ private fun MetricCard(label: String, value: Long, valueColor: Color, modifier: 
 
 @Composable
 private fun SectionTitle(title: String) {
-    Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
 }
 
 @Composable
@@ -916,9 +910,9 @@ private fun EmptyCard(title: String, description: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(19.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("○", fontSize = 25.sp, color = AppGreen)
+            Text("○", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
             Text(title, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            Text(description, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center)
         }
     }
 }

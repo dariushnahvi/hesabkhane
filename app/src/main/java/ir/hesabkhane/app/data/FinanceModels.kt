@@ -132,5 +132,6 @@ data class UserSettings(
     val currencyUnit:String="toman",
     val usePersianCalendar:Boolean=true,
     val hideAmounts:Boolean=false,
-    val familyName:String="خانوادهٔ ما"
+    val familyName:String="خانوادهٔ ما",
+    val themeMode:String="system"
 )

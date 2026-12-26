@@ -2,4 +2,5 @@
 <resources>
     <color name="ic_launcher_background">#06432D</color>
     <color name="splash_background">#F5F8F6</color>
+    <color name="theme_accent">#176B55</color>
 </resources>

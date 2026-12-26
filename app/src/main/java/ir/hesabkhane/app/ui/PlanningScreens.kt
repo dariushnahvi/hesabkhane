@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,15 +42,15 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("بودجه‌بندی ماهانه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
-            Text("هزینهٔ این ماه: ${MoneyFormat.formatTomanWithWords(spentRows.sumOf{it.amount})}",fontSize=12.sp,color=Color.Gray)
+            Text("هزینهٔ این ماه: ${MoneyFormat.formatTomanWithWords(spentRows.sumOf{it.amount})}",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف بودجهٔ دسته‌بندی")}
         }
         if(budgets.isEmpty()) item { Text("هنوز بودجه‌ای تعریف نشده است. برای هر دسته‌بندی سقف هزینه تعیین کن.",modifier=Modifier.padding(18.dp)) }
         items(budgets,key={it.id}) { budget ->
             val spent=spentRows.filter{it.category.equals(budget.category,true)}.sumOf{it.amount}
             val ratio=spent.toDouble()/budget.monthlyLimit
-            val tone=if(ratio>=1)Color(0xFFC34A4A) else if(ratio>=.8)Color(0xFFC18A27) else Color(0xFF176B55)
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            val tone=if(ratio>=1) MaterialTheme.colorScheme.error else if(ratio>=.8) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(budget.category,fontWeight=FontWeight.Bold)
@@ -61,7 +60,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                     LinearProgressIndicator(progress={ratio.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=tone)
                     if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatTomanWithWords(spent-budget.monthlyLimit)} بیشتر از بودجه خرج شده."
                         else "${MoneyFormat.formatTomanWithWords(budget.monthlyLimit-spent)} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
-                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=Color.Red)} }
+                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
                 }
             }
         }
@@ -76,7 +75,7 @@ fun CategoryBudgetDialog(initial:CategoryBudget?,categories:List<String>,onDismi
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"بودجهٔ جدید" else "ویرایش بودجه")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
-            Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=Color.Gray)
+            Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به ${MoneyFormat.currencyLabel()}")},singleLine=true)
         }},
         confirmButton={TextButton(onClick={if(category.isNotBlank()&&parsed!=null&&parsed>0)onSave(category.trim(),parsed)},
@@ -107,13 +106,13 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item { Text("جریان نقدی شش‌ماهه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp)) }
         items(months,key={it.first}) { month ->
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
-                    Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=Color(0xFF176B55),fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFF176B55))
-                    Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=Color(0xFFC34A4A),fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=Color(0xFFC34A4A))
+                    Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
+                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary)
+                    Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.error)
                     Text("خالص: ${MoneyFormat.formatTomanWithWords(month.second-month.third)}",fontWeight=FontWeight.SemiBold)
                 }
             }
