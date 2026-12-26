@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +42,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("بودجه‌بندی ماهانه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
-            Text("هزینهٔ این ماه: ${MoneyFormat.formatTomanWithWords(spentRows.sumOf{it.amount})}",fontSize=12.sp,color=Color.Gray)
+            Text("هزینهٔ این ماه: ${MoneyFormat.formatTomanWithWords(spentRows.sumOf{it.amount})}",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف بودجهٔ دسته‌بندی")}
         }
         if(budgets.isEmpty()) item { Text("هنوز بودجه‌ای تعریف نشده است. برای هر دسته‌بندی سقف هزینه تعیین کن.",modifier=Modifier.padding(18.dp)) }
@@ -61,7 +60,7 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                     LinearProgressIndicator(progress={ratio.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=tone)
                     if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatTomanWithWords(spent-budget.monthlyLimit)} بیشتر از بودجه خرج شده."
                         else "${MoneyFormat.formatTomanWithWords(budget.monthlyLimit-spent)} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
-                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=Color.Red)} }
+                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
                 }
             }
         }
