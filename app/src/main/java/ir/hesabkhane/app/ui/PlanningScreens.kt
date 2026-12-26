@@ -36,6 +36,7 @@ import java.util.Calendar
 @Composable
 fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:()->Unit,
     onEdit:(CategoryBudget)->Unit,onDelete:(CategoryBudget)->Unit) {
+    var pendingBudgetDelete by remember { mutableStateOf<CategoryBudget?>(null) }
     val first=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }.timeInMillis
     val spentRows=entries.filter{!it.isIncome&&it.createdAt>=first}
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -89,10 +90,18 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                     )
                     if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatTomanWithWords(spent-budget.monthlyLimit)} بیشتر از بودجه خرج شده."
                         else "${MoneyFormat.formatTomanWithWords(budget.monthlyLimit-spent)} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
-                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
+                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={pendingBudgetDelete=budget}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
                 }
             }
         }
+    }
+    pendingBudgetDelete?.let { budget ->
+        ConfirmActionDialog(
+            title = "حذف بودجه؟",
+            message = "بودجهٔ دسته‌بندی «" + budget.category + "» حذف می‌شود؛ تراکنش‌ها و مبالغ ثبت‌شده تغییر نمی‌کنند.",
+            onDismiss = { pendingBudgetDelete = null },
+            onConfirm = { pendingBudgetDelete = null; onDelete(budget) }
+        )
     }
 }
 
