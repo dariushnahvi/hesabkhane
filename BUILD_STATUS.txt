@@ -1,10 +1,16 @@
-HesabKhane 1.6.3 (versionCode 24)
+HesabKhane 1.6.4 (versionCode 25)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Transaction screen responsive layout (1.6.4):
+- Period filter chips use a wrapping multi-row layout on narrow screens; labels remain single-line and readable.
+- Transactions screen header, filters, date selection, empty state and transaction list share one LazyColumn scroll container.
+- Empty-state content is no longer clipped when the available screen height is constrained.
+- Search, account/kind/period filters, date pickers and edit/delete callbacks retain their existing behavior.
 
 Motion and micro-interactions (1.6.3):
 - Financial amount count-up uses the shared MoneyFormat formatter; concealed amounts remain concealed throughout the animation.
