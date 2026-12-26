@@ -1,3 +1,11 @@
+SMS review UX redesign and UI audit (1.6.8):
+- Replaced the compact bank-SMS AlertDialog with a scrollable Material 3 modal bottom sheet and pinned action footer.
+- Added inline bank-profile and bank-account-link creation, selectable linked-account cards, explicit Rial/Toman conversion, balance-only action, refund/manual-review path, ATM cash/wallet choice and actionable state hints.
+- Expanded SMS kind/amount search and filters; added scan-in-progress state and restoration of ignored SMS records.
+- Added second-step confirmation for destructive actions across finance, reminders, categories and bank SMS; added inline validation notes to finance forms.
+- Added responsive wrapping for action groups and source-level UI audit report (UI_AUDIT_1.6.8.md).
+- versionCode 29 / versionName 1.6.8. No automated test suites were run; CI build verification only.
+
 Login family photo asset update (1.6.7):
 - Replaced the previous low-resolution 320x180 JPEG with the supplied Sunny Seaside family photo, cropped for the wide login hero and optimized to 640x337 WebP.
 - The resource ID remains R.drawable.login_portrait and the Compose painterResource rendering path is retained.
@@ -8,7 +16,7 @@ Login photo rendering fix (1.6.6):
 - The login hero Image now receives the resource painter directly; the photo and surrounding login behavior are otherwise unchanged.
 - versionCode 27 / versionName 1.6.6.
 
-HesabKhane 1.6.7 (versionCode 28)
+HesabKhane 1.6.8 (versionCode 29)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo uses the supplied Sunny Seaside family photo, optimized as app/src/main/res/drawable-nodpi/login_portrait.webp and loaded with Compose painterResource.
