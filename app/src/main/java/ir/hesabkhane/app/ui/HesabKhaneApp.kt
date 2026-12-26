@@ -1446,6 +1446,7 @@ fun HesabKhaneApp(
                             readPermission=SmsInboxRepository.hasReadPermission(context),
                             receivePermission=SmsInboxRepository.hasReceivePermission(context),
                             liveReceiveEnabled=bankSmsSettings.liveReceiveEnabled,
+                            scanInProgress=smsInboxScanInProgress,
                             onScanInbox={scope.launch{scanBankInbox()}},
                             onSmartCleanup={cleanupBankSmsHistory()},
                             onRequestSmsPermissions={showSmsPermissionDisclosure=true},
