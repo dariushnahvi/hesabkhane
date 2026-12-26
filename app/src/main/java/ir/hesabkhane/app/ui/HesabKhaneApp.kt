@@ -916,6 +916,24 @@ fun HesabKhaneApp(
         message="پیامک نادیده گرفته شد."
     }
 
+    fun restoreIgnoredBankSms(record:BankSmsRecord) {
+        val storedRecord=LocalFinanceStore.loadBankSmsRecords(context).firstOrNull{it.id==record.id}
+        if(storedRecord==null || storedRecord.fingerprint!=record.fingerprint) {
+            message="رکورد پیامک تغییر کرده یا حذف شده است؛ فهرست را تازه‌سازی کن."
+            return
+        }
+        if(storedRecord.status!=BankSmsStatus.IGNORED) {
+            message="فقط پیامک‌های نادیده‌گرفته‌شده را می‌توان به صف بررسی برگرداند."
+            return
+        }
+        BankSmsProcessor.updateRecord(context,storedRecord.copy(
+            status=BankSmsStatus.PENDING,
+            note="به درخواست کاربر دوباره به صف بررسی بازگردانده شد."
+        ))
+        refreshBankSmsData()
+        message="پیامک به صف بررسی بازگشت؛ هنوز هیچ تراکنشی ثبت نشده است."
+    }
+
     fun deleteBankSms(record:BankSmsRecord) {
         BankSmsProcessor.deleteRecord(context,record.id)
         refreshBankSmsData()
@@ -1446,6 +1464,7 @@ fun HesabKhaneApp(
                             readPermission=SmsInboxRepository.hasReadPermission(context),
                             receivePermission=SmsInboxRepository.hasReceivePermission(context),
                             liveReceiveEnabled=bankSmsSettings.liveReceiveEnabled,
+                            scanInProgress=smsInboxScanInProgress,
                             onScanInbox={scope.launch{scanBankInbox()}},
                             onSmartCleanup={cleanupBankSmsHistory()},
                             onRequestSmsPermissions={showSmsPermissionDisclosure=true},
@@ -1456,6 +1475,7 @@ fun HesabKhaneApp(
                             onToggleCard={toggleBankCard(it)},
                             onAssignAccount={record,linkId->assignBankSmsAccount(record,linkId)},
                             onIgnore={ignoreBankSms(it)},
+                            onRestoreIgnored={restoreIgnoredBankSms(it)},
                             onDelete={deleteBankSms(it)},
                             onRegister={record,unit,linkId,atmToWallet,destination->registerBankSms(record,unit,linkId,atmToWallet,destination)},
                             onUpdateBalance={record,unit,linkId->updateReportedBankBalance(record,unit,linkId)},

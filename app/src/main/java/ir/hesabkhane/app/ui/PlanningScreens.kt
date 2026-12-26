@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import java.util.Calendar
 @Composable
 fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:()->Unit,
     onEdit:(CategoryBudget)->Unit,onDelete:(CategoryBudget)->Unit) {
+    var pendingBudgetDelete by remember { mutableStateOf<CategoryBudget?>(null) }
     val first=Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }.timeInMillis
     val spentRows=entries.filter{!it.isIncome&&it.createdAt>=first}
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -89,10 +91,18 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                     )
                     if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatTomanWithWords(spent-budget.monthlyLimit)} بیشتر از بودجه خرج شده."
                         else "${MoneyFormat.formatTomanWithWords(budget.monthlyLimit-spent)} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
-                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
+                    Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={pendingBudgetDelete=budget}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
                 }
             }
         }
+    }
+    pendingBudgetDelete?.let { budget ->
+        ConfirmActionDialog(
+            title = "حذف بودجه؟",
+            message = "بودجهٔ دسته‌بندی «" + budget.category + "» حذف می‌شود؛ تراکنش‌ها و مبالغ ثبت‌شده تغییر نمی‌کنند.",
+            onDismiss = { pendingBudgetDelete = null },
+            onConfirm = { pendingBudgetDelete = null; onDelete(budget) }
+        )
     }
 }
 
@@ -101,11 +111,18 @@ fun CategoryBudgetDialog(initial:CategoryBudget?,categories:List<String>,onDismi
     var category by rememberSaveable(initial?.id){mutableStateOf(initial?.category.orEmpty())}
     var amount by rememberSaveable(initial?.id){mutableStateOf(initial?.monthlyLimit?.toString().orEmpty())}
     val parsed=MoneyFormat.parseToman(amount)
+    val validationMessage = when {
+        category.isBlank() -> "دسته‌بندی بودجه را وارد کن."
+        parsed == null -> "سقف ماهانه را با رقم معتبر وارد کن."
+        parsed <= 0L -> "سقف ماهانه باید بیشتر از صفر باشد."
+        else -> null
+    }
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"بودجهٔ جدید" else "ویرایش بودجه")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
             Text("دسته‌بندی‌های موجود: ${categories.distinct().take(8).joinToString("، ")}",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(amount,{amount=it},label={Text("سقف ماهانه به ${MoneyFormat.currencyLabel()}")},singleLine=true)
+            FormValidationHint(validationMessage)
         }},
         confirmButton={TextButton(onClick={if(category.isNotBlank()&&parsed!=null&&parsed>0)onSave(category.trim(),parsed)},
             enabled=category.isNotBlank()&&parsed!=null&&parsed>0){Text("ذخیره")}},

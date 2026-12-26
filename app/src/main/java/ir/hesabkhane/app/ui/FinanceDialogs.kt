@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,35 @@ import java.util.TimeZone
 import java.util.UUID
 
 @Composable
+fun FormValidationHint(message: String?) {
+    if (!message.isNullOrBlank()) {
+        Text(message, modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun ConfirmActionDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "حذف",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+@Composable
 fun AccountSelector(
     accounts: List<FinanceAccount>,
     selectedId: String,
@@ -56,21 +86,36 @@ fun AccountSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedName = accounts.firstOrNull { it.id == selectedId }?.name ?: "انتخاب حساب"
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label)
-        androidx.compose.foundation.layout.Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(selectedName)
+        if (accounts.isEmpty()) {
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    "هنوز حسابی ساخته نشده است؛ ابتدا از صفحهٔ «حساب‌ها» یک حساب مالی بساز.",
+                    modifier = Modifier.padding(12.dp),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name) },
-                        onClick = {
-                            onSelect(account.id)
-                            expanded = false
-                        }
-                    )
+        } else {
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(selectedName)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    accounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text(account.name) },
+                            onClick = {
+                                onSelect(account.id)
+                                expanded = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -98,6 +143,13 @@ fun EntryDialog(
     var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
     val suggestedCategory = SmartFinanceEngine.suggestCategory(title,isIncome)
+    val validationMessage = when {
+        title.isBlank() -> "عنوان تراکنش را وارد کن."
+        parsed == null -> "مبلغ را با رقم معتبر وارد کن."
+        parsed <= 0L -> "مبلغ تراکنش باید بیشتر از صفر باشد."
+        accountId.isBlank() -> "برای ثبت، یک حساب مالی انتخاب کن."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "ثبت تراکنش جدید" else "ویرایش تراکنش") },
@@ -138,6 +190,7 @@ fun EntryDialog(
                         }
                     }
                 }
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -211,7 +264,13 @@ fun AccountDialog(
     var opening by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.openingBalance?.toString() ?: "۰")
     }
-    val parsed = MoneyFormat.parseToman(opening) ?: 0L
+    val parsed = MoneyFormat.parseToman(opening)
+    val validationMessage = when {
+        name.isBlank() -> "نام حساب را وارد کن."
+        parsed == null -> "موجودی اولیه را با رقم معتبر وارد کن."
+        parsed < 0L -> "موجودی اولیه نمی‌تواند منفی باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "افزودن حساب" else "ویرایش حساب") },
@@ -232,10 +291,12 @@ fun AccountDialog(
                     opening, { opening = it }, label = { Text("موجودی اولیه به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (name.isNotBlank()) onSave(name.trim(), type, parsed) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { if (name.isNotBlank() && parsed != null) onSave(name.trim(), type, parsed) },
+                enabled = name.isNotBlank() && parsed != null && parsed >= 0L) {
                 Text(if (initial == null) "افزودن" else "ذخیره تغییرات")
             }
         },
@@ -254,6 +315,14 @@ fun TransferDialog(
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     val parsed = MoneyFormat.parseToman(amount)
+    val validationMessage = when {
+        accounts.size < 2 -> "برای انتقال، دست‌کم دو حساب مالی لازم است."
+        fromId.isBlank() || toId.isBlank() -> "حساب مبدأ و مقصد را انتخاب کن."
+        fromId == toId -> "حساب مبدأ و مقصد باید متفاوت باشند."
+        parsed == null -> "مبلغ انتقال را وارد کن."
+        parsed <= 0L -> "مبلغ انتقال باید بیشتر از صفر باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("انتقال بین حساب‌ها") },
@@ -266,7 +335,7 @@ fun TransferDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("شرح (اختیاری)") }, singleLine = true)
-                if (fromId == toId) Text("حساب مبدأ و مقصد باید متفاوت باشند.")
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -290,6 +359,13 @@ fun GoalDialog(
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var target by rememberSaveable(initial?.id) { mutableStateOf(initial?.targetAmount?.toString().orEmpty()) }
     val parsed = MoneyFormat.parseToman(target)
+    val validationMessage = when {
+        title.isBlank() -> "نام هدف را وارد کن."
+        parsed == null -> "مبلغ هدف را با رقم معتبر وارد کن."
+        parsed <= 0L -> "مبلغ هدف باید بیشتر از صفر باشد."
+        parsed < (initial?.savedAmount ?: 0L) -> "مبلغ هدف نمی‌تواند از مبلغ ذخیره‌شده کمتر باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if(initial==null) "ساخت هدف پس‌انداز" else "ویرایش هدف پس‌انداز") },
@@ -300,6 +376,7 @@ fun GoalDialog(
                     target, { target = it }, label = { Text("مبلغ هدف به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -325,6 +402,14 @@ fun ContributionDialog(
     }
     val parsed = MoneyFormat.parseToman(amount)
     val remaining = (goal.targetAmount - goal.savedAmount).coerceAtLeast(0L)
+    val validationMessage = when {
+        accounts.isEmpty() -> "برای واریز به هدف، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب مبدأ را انتخاب کن."
+        parsed == null -> "مبلغ واریز را وارد کن."
+        parsed <= 0L -> "مبلغ واریز باید بیشتر از صفر باشد."
+        parsed > remaining -> "مبلغ واریز از مبلغ باقی‌ماندهٔ هدف بیشتر است."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("افزودن به ${goal.title}") },
@@ -336,6 +421,7 @@ fun ContributionDialog(
                     amount, { amount = it }, label = { Text("مبلغ به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -365,6 +451,14 @@ fun WithdrawalDialog(
         mutableStateOf(accounts.firstOrNull { it.id == goal.accountId }?.id ?: accounts.firstOrNull()?.id.orEmpty())
     }
     val parsed = MoneyFormat.parseToman(amount)
+    val validationMessage = when {
+        accounts.isEmpty() -> "برای مقصد برداشت، ابتدا یک حساب مالی بساز."
+        destinationAccountId.isBlank() -> "حساب مقصد را انتخاب کن."
+        parsed == null -> "مبلغ برداشت را وارد کن."
+        parsed <= 0L -> "مبلغ برداشت باید بیشتر از صفر باشد."
+        parsed > maximumAmount -> "مبلغ برداشت از موجودی قابل برداشت بیشتر است."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("برداشت از ${goal.title}") },
@@ -376,6 +470,7 @@ fun WithdrawalDialog(
                     amount, { amount = it }, label = { Text("مبلغ برداشت به ${MoneyFormat.currencyLabel()}") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -413,6 +508,17 @@ fun InstallmentDialog(
     var showDueDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsedTotal = MoneyFormat.parseToman(total)
     val parsedPeriods = MoneyFormat.normalizeDigits(periods).toIntOrNull()
+    val validationMessage = when {
+        title.isBlank() -> "عنوان قسط یا بدهی را وارد کن."
+        accounts.isEmpty() -> "برای پرداخت اقساط، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب پرداخت اقساط را انتخاب کن."
+        parsedTotal == null -> "مبلغ کل را وارد کن."
+        parsedTotal <= 0L -> "مبلغ کل باید بیشتر از صفر باشد."
+        parsedTotal < (initial?.paidAmount ?: 0L) -> "مبلغ کل نمی‌تواند از مبلغ پرداخت‌شده کمتر باشد."
+        parsedPeriods == null || parsedPeriods !in 1..600 -> "تعداد اقساط باید بین ۱ تا ۶۰۰ باشد."
+        parsedPeriods < (initial?.paidPeriods ?: 0) -> "تعداد اقساط نمی‌تواند از تعداد اقساط پرداخت‌شده کمتر باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "ثبت خرید اقساطی یا بدهی" else "ویرایش برنامهٔ قسط") },
@@ -438,18 +544,19 @@ fun InstallmentDialog(
                     Text("اولین سررسید به‌صورت پیش‌فرض یک ماه بعد ثبت می‌شود.")
                 }
                 Text("با ثبت هر پرداخت، مبلغ قسط به‌عنوان هزینه از حساب انتخاب‌شده کم می‌شود.")
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (title.isNotBlank() && parsedTotal != null &&
+                    if (title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
                         parsedTotal >= (initial?.paidAmount ?: 0L) &&
                         parsedPeriods != null && parsedPeriods in 1..600 &&
                         parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
                     ) onSave(title.trim(), parsedTotal, parsedPeriods, note.trim(), accountId, nextDueAt)
                 },
-                enabled = title.isNotBlank() && parsedTotal != null &&
+                enabled = title.isNotBlank() && parsedTotal != null && parsedTotal > 0L &&
                     parsedTotal >= (initial?.paidAmount ?: 0L) &&
                     parsedPeriods != null && parsedPeriods in 1..600 &&
                     parsedPeriods >= (initial?.paidPeriods ?: 0) && accountId.isNotBlank()
@@ -488,6 +595,12 @@ fun AssetDialog(
     var value by rememberSaveable(initial?.id) { mutableStateOf(initial?.estimatedValue?.toString().orEmpty()) }
     var note by rememberSaveable(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
     val parsed = MoneyFormat.parseToman(value)
+    val validationMessage = when {
+        title.isBlank() -> "نام دارایی را وارد کن."
+        parsed == null -> "ارزش تقریبی را با رقم معتبر وارد کن."
+        parsed < 0L -> "ارزش دارایی نمی‌تواند منفی باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if(initial==null) "ثبت دارایی" else "ویرایش دارایی") },
@@ -501,6 +614,7 @@ fun AssetDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("یادداشت") }, singleLine = true)
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {
@@ -525,6 +639,7 @@ fun BackupPasswordDialog(
     onConfirm: (String) -> Unit
 ) {
     var password by remember { mutableStateOf("") }
+    val validationMessage = if (password.length < 8) "رمز پشتیبان باید دست‌کم ۸ نویسه داشته باشد." else null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -538,6 +653,7 @@ fun BackupPasswordDialog(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation()
                 )
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton = {

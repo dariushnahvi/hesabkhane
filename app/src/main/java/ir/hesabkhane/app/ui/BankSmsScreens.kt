@@ -4,12 +4,14 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,12 +68,12 @@ fun BankSmsAssistantScreen(
     records:List<BankSmsRecord>, banks:List<BankProfile>, bankLinks:List<BankAccountLink>,
     cards:List<BankCard>, balanceHistory:List<BankBalanceHistory>,
     financeAccounts:List<FinanceAccount>, ledgerBalances:Map<String,Long>,
-    readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean,
+    readPermission:Boolean, receivePermission:Boolean, liveReceiveEnabled:Boolean, scanInProgress:Boolean,
     onScanInbox:()->Unit, onSmartCleanup:()->Unit, onRequestSmsPermissions:()->Unit,
     onAddBank:(String,String,String)->Unit, onAddBankLink:(String,String,String,String)->Unit,
     onAddCard:(String,String,String)->Unit, onEditCard:(BankCard,String,String,String)->Unit,
     onToggleCard:(BankCard)->Unit, onAssignAccount:(BankSmsRecord,String)->Unit,
-    onIgnore:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
+    onIgnore:(BankSmsRecord)->Unit, onRestoreIgnored:(BankSmsRecord)->Unit, onDelete:(BankSmsRecord)->Unit,
     onRegister:(BankSmsRecord,BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsRecord,BankSmsUnit,String)->Unit,
     onConfirmPair:(BankSmsTransferPair)->Unit, onAdjust:(BankAccountLink,Long)->Unit
@@ -100,24 +102,36 @@ fun BankSmsAssistantScreen(
         "SUSPICIOUS" -> records.filter{it.status==BankSmsStatus.SUSPICIOUS}
         else -> records
     }
+    val minimumAmountToman = MoneyFormat.normalizeDigits(minAmountText).filter(Char::isDigit).toLongOrNull()
+    val maximumAmountToman = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
+    val invalidAmountRange = minimumAmountToman != null && maximumAmountToman != null &&
+        minimumAmountToman > maximumAmountToman
     val visibleRecords=statusRecords.filter { record ->
         val term = searchQuery.trim()
+        val normalizedSearchDigits = MoneyFormat.normalizeDigits(term).filter(Char::isDigit)
+        val matchesAmountSearch = normalizedSearchDigits.isNotBlank() && (
+            record.amount?.toString()?.contains(normalizedSearchDigits) == true ||
+                MoneyFormat.normalizeDigits(record.rawText).contains(normalizedSearchDigits)
+            )
         val matchesQuery = term.isBlank() || record.bankName.contains(term, ignoreCase=true) ||
             record.sender.contains(term, ignoreCase=true) || record.rawText.contains(term, ignoreCase=true) ||
-            record.reference.orEmpty().contains(term, ignoreCase=true) || record.lastFourDigits.orEmpty().contains(term)
+            record.reference.orEmpty().contains(term, ignoreCase=true) ||
+            record.lastFourDigits.orEmpty().contains(term) || matchesAmountSearch
         val matchesKind = kindFilter == "ALL" ||
             (kindFilter == "PURCHASE" && record.kind==BankSmsKind.PURCHASE) ||
             (kindFilter == "DEPOSIT" && record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)) ||
             (kindFilter == "WITHDRAWAL" && record.kind in setOf(BankSmsKind.WITHDRAWAL,BankSmsKind.ATM_WITHDRAWAL)) ||
             (kindFilter == "TRANSFER" && record.kind in setOf(BankSmsKind.TRANSFER_IN,BankSmsKind.TRANSFER_OUT)) ||
-            (kindFilter == "FAILED" && record.kind==BankSmsKind.FAILED)
+            (kindFilter == "FAILED" && record.kind==BankSmsKind.FAILED) ||
+            (kindFilter == "FEE" && record.kind==BankSmsKind.BANK_FEE) ||
+            (kindFilter == "REFUND" && record.kind in setOf(BankSmsKind.REFUND,BankSmsKind.REVERSAL)) ||
+            (kindFilter == "BALANCE" && record.kind==BankSmsKind.BALANCE) ||
+            (kindFilter == "OTHER" && record.kind in setOf(BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE))
         val amountToman = record.amount?.let { BankSmsParser.toToman(it, record.amountUnit) }
-        val minimum = MoneyFormat.normalizeDigits(minAmountText).filter(Char::isDigit).toLongOrNull()
-        val maximum = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
         val matchesBank = bankFilter == "ALL" || record.bankName == bankFilter
-        val matchesMinimum = minimum == null || (amountToman != null && amountToman >= minimum)
-        val matchesMaximum = maximum == null || (amountToman != null && amountToman <= maximum)
-        matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
+        val matchesMinimum = minimumAmountToman == null || (amountToman != null && amountToman >= minimumAmountToman)
+        val matchesMaximum = maximumAmountToman == null || (amountToman != null && amountToman <= maximumAmountToman)
+        !invalidAmountRange && matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
     }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
@@ -192,13 +206,31 @@ fun BankSmsAssistantScreen(
                         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-                            Button(onClick=onScanInbox,enabled=readPermission,modifier=Modifier.fillMaxWidth()) {
-                                Text(if(readPermission)"بررسی ۵۰۰ پیامک اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
+                            Button(
+                                onClick=onScanInbox,
+                                enabled=readPermission && !scanInProgress,
+                                modifier=Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    when {
+                                        scanInProgress -> "در حال بررسی پیامک‌ها..."
+                                        readPermission -> "بررسی ۵۰۰ پیامک اخیر صندوق ورودی"
+                                        else -> "خواندن صندوق ورودی فعال نیست"
+                                    }
+                                )
                             }
                             Text("فقط پیامک‌های دارای ساختار بانکی به فهرست دستیار اضافه می‌شوند؛ پیام‌های شخصی، تبلیغاتی و رمزهای یک‌بارمصرف کنار گذاشته می‌شوند.",
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                            OutlinedButton(onClick=onSmartCleanup,modifier=Modifier.fillMaxWidth()) {
-                                Text("بازبینی هوشمند پیامک‌های مشکوک قبلی")
+                            OutlinedButton(
+                                onClick=onSmartCleanup,
+                                enabled=records.any { it.status == BankSmsStatus.SUSPICIOUS },
+                                modifier=Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if(records.any { it.status == BankSmsStatus.SUSPICIOUS })
+                                        "بازبینی هوشمند پیامک‌های مشکوک قبلی"
+                                    else "پیامک مشکوکی برای بازبینی وجود ندارد"
+                                )
                             }
                             Text(
                                 if(liveReceiveEnabled && receivePermission) "دریافت پیامک جدید فعال است."
@@ -233,10 +265,26 @@ fun BankSmsAssistantScreen(
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Button(onClick={showBankDialog=true},modifier=Modifier.weight(1f)){Text("افزودن بانک")}
-                                OutlinedButton(onClick={showLinkDialog=true},modifier=Modifier.weight(1f)){Text("اتصال حساب")}
+                                OutlinedButton(
+                                    onClick={showLinkDialog=true},
+                                    modifier=Modifier.weight(1f),
+                                    enabled=banks.isNotEmpty() && financeAccounts.isNotEmpty()
+                                ){Text("اتصال حساب")}
+                            }
+                            if (banks.isEmpty() || financeAccounts.isEmpty()) {
+                                Text(
+                                    if (banks.isEmpty()) "برای اتصال، ابتدا یک بانک تعریف کن."
+                                    else "برای اتصال بانکی، ابتدا یک حساب مالی بساز.",
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize=10.sp
+                                )
                             }
                             OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
                                 enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
+                            if(bankLinks.isEmpty()) Text(
+                                "برای افزودن کارت، ابتدا یک حساب بانکی را به حساب دفتر متصل کن.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+                            )
                             cards.forEach { card ->
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.SpaceBetween) {
@@ -340,22 +388,31 @@ fun BankSmsAssistantScreen(
                 OutlinedTextField(
                     value=minAmountText,
                     onValueChange={minAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("از مبلغ")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("از مبلغ (تومان)")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value=maxAmountText,
                     onValueChange={maxAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("تا مبلغ")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("تا مبلغ (تومان)")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
+                )
+            }
+            if (invalidAmountRange) {
+                Text(
+                    "حداقل مبلغ نمی‌تواند بیشتر از حداکثر مبلغ باشد.",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 10.sp
                 )
             }
         }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                listOf("ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
-                    "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق"
+                listOf(
+                    "ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
+                    "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق",
+                    "FEE" to "کارمزد","REFUND" to "برگشت وجه","BALANCE" to "موجودی","OTHER" to "سایر"
                 ).forEach { (key,label) ->
                     FilterChip(selected=kindFilter==key,onClick={kindFilter=key},label={Text(label,fontSize=10.sp)})
                 }
@@ -400,6 +457,7 @@ fun BankSmsAssistantScreen(
             BankSmsRecordCard(record,
                 onReview={selectedRecord=record},
                 onIgnore={onIgnore(record)},
+                onRestore={onRestoreIgnored(record)},
                 onDelete={onDelete(record)}
             )
         }
@@ -418,7 +476,8 @@ fun BankSmsAssistantScreen(
         })
     selectedRecord?.let { record ->
         BankSmsReviewDialog(
-            record=record,links=bankLinks,financeAccounts=financeAccounts,
+            record=record,links=bankLinks,banks=banks,financeAccounts=financeAccounts,
+            onAddBank=onAddBank,onAddBankLink=onAddBankLink,
             onDismiss={selectedRecord=null},
             onAssignAccount={linkId->onAssignAccount(record,linkId);selectedRecord=null},
             onRegister={unit,linkId,atmToWallet,destination->onRegister(record,unit,linkId,atmToWallet,destination);selectedRecord=null},
@@ -472,8 +531,11 @@ private fun SmsSectionToggle(
 }
 
 @Composable
-private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
+private fun BankSmsRecordCard(
+    record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onRestore:()->Unit,onDelete:()->Unit
+) {
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
+    var showDeleteConfirmation by rememberSaveable(record.id) { mutableStateOf(false) }
     val statusColor=when(record.status) {
         BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.primary
         BankSmsStatus.SUSPICIOUS->MaterialTheme.colorScheme.error
@@ -559,13 +621,23 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,
                 verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick=onDelete){Text("حذف",color=MaterialTheme.colorScheme.error,fontSize=10.sp)}
+                TextButton(onClick={showDeleteConfirmation=true}){Text("حذف",color=MaterialTheme.colorScheme.error,fontSize=10.sp)}
                 if(record.status==BankSmsStatus.PENDING||record.status==BankSmsStatus.SUSPICIOUS) {
                     TextButton(onClick=onIgnore){Text("نادیده‌گرفتن",fontSize=10.sp)}
                     Button(onClick=onReview){Text("بررسی و ثبت")}
+                } else if(record.status==BankSmsStatus.IGNORED) {
+                    TextButton(onClick=onRestore){Text("بازگرداندن به بررسی",fontSize=10.sp)}
                 }
             }
         }
+    }
+    if (showDeleteConfirmation) {
+        ConfirmActionDialog(
+            title = "حذف رکورد پیامک؟",
+            message = "این پیامک از مرکز پیامک‌ها حذف می‌شود. اگر قبلاً برای آن تراکنشی در دفتر ثبت شده باشد، آن تراکنش و اطلاعات مالی مرتبط حذف نخواهند شد.",
+            onDismiss = { showDeleteConfirmation = false },
+            onConfirm = { showDeleteConfirmation = false; onDelete() }
+        )
     }
 }
 
@@ -640,23 +712,30 @@ private fun BankAccountLinkDialog(
     var accountMenu by remember { mutableStateOf(false) }
     val bank=banks.firstOrNull{it.id==bankId}
     val finance=accounts.firstOrNull{it.id==financeId}
+    val availableAccounts=accounts.filterNot{account->existing.any{it.financeAccountId==account.id}}
     AlertDialog(onDismissRequest=onDismiss,title={Text("اتصال حساب بانکی")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={bankMenu=true},modifier=Modifier.fillMaxWidth()){Text(bank?.bankName ?: "انتخاب بانک")}
             DropdownMenu(expanded=bankMenu,onDismissRequest={bankMenu=false}) {
                 banks.forEach { DropdownMenuItem(text={Text(it.bankName)},onClick={bankId=it.id;bankMenu=false}) }
             }
-            OutlinedButton(onClick={accountMenu=true},modifier=Modifier.fillMaxWidth()){Text(finance?.name ?: "انتخاب حساب دفتر")}
+            OutlinedButton(
+                onClick={accountMenu=true},modifier=Modifier.fillMaxWidth(),enabled=availableAccounts.isNotEmpty()
+            ){Text(availableAccounts.firstOrNull{it.id==financeId}?.name ?: "انتخاب حساب دفتر")}
             DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}) {
-                accounts.forEach { DropdownMenuItem(text={Text(it.name)},onClick={financeId=it.id;accountMenu=false}) }
+                availableAccounts.forEach { DropdownMenuItem(text={Text(it.name)},onClick={financeId=it.id;accountMenu=false}) }
             }
-            OutlinedTextField(title,{title=it},label={Text("عنوان حساب بانکی")},singleLine=true)
+            if(availableAccounts.isEmpty()) Text(
+                "همهٔ حساب‌های دفتر قبلاً به حساب بانکی دیگری متصل شده‌اند. برای چند کارت، اتصال موجود را از بخش مدیریت کارت انتخاب کن.",
+                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+            )
+            OutlinedTextField(title,{title=it},label={Text("عنوان حساب بانکی (اختیاری)")},singleLine=true)
             OutlinedTextField(masked,{masked=it},label={Text("شماره حساب ماسک‌شده (اختیاری)")},singleLine=true)
             Text("هر حساب دفتر فقط یک بار به یک حساب بانکی واقعی متصل می‌شود؛ کارت‌های دیگر به همین پیوند وصل خواهند شد.",
                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
         }
-    },confirmButton={TextButton(onClick={onSave(bankId,financeId,title.ifBlank{finance?.name.orEmpty()},masked)},
-        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&title.isNotBlank()&&existing.none{it.financeAccountId==financeId}){Text("اتصال")}},
+    },confirmButton={TextButton(onClick={onSave(bankId,financeId,title.trim().ifBlank{finance?.name.orEmpty()},masked)},
+        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&finance!=null&&availableAccounts.any{it.id==financeId}){Text("اتصال")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
 
@@ -689,102 +768,594 @@ private fun BankCardDialog(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun BankSmsReviewDialog(
-    record:BankSmsRecord,links:List<BankAccountLink>,financeAccounts:List<FinanceAccount>,
-    onDismiss:()->Unit,onAssignAccount:(String)->Unit,
+    record:BankSmsRecord,
+    links:List<BankAccountLink>,
+    banks:List<BankProfile>,
+    financeAccounts:List<FinanceAccount>,
+    onAddBank:(String,String,String)->Unit,
+    onAddBankLink:(String,String,String,String)->Unit,
+    onDismiss:()->Unit,
+    onAssignAccount:(String)->Unit,
     onRegister:(BankSmsUnit,String,Boolean,String?)->Unit,
-    onUpdateBalance:(BankSmsUnit,String)->Unit,onIgnore:()->Unit
+    onUpdateBalance:(BankSmsUnit,String)->Unit,
+    onIgnore:()->Unit
 ) {
     var unit by rememberSaveable(record.id) { mutableStateOf(record.amountUnit) }
-    var linkId by rememberSaveable(record.id) { mutableStateOf(record.matchedBankAccountId ?: links.firstOrNull{it.bankId==record.bankId}?.id.orEmpty()) }
-    var linkMenu by remember { mutableStateOf(false) }
-    var atmToWallet by rememberSaveable(record.id) { mutableStateOf(financeAccounts.any{it.type=="cash"||it.type=="wallet"}) }
+    val inferredBankId = banks.firstOrNull { it.id == record.bankId }?.id
+        ?: banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id.orEmpty()
+    val previousLink = record.matchedBankAccountId?.let { id -> links.firstOrNull { it.id == id } }
+    var selectedBankId by rememberSaveable(record.id) { mutableStateOf(previousLink?.bankId ?: inferredBankId) }
+    var linkId by rememberSaveable(record.id) {
+        mutableStateOf(previousLink?.id ?: links.firstOrNull { it.bankId == inferredBankId }?.id.orEmpty())
+    }
+    var showLinkOptions by rememberSaveable(record.id) { mutableStateOf(false) }
+    var showCreateLink by rememberSaveable(record.id) { mutableStateOf(links.none { it.bankId == inferredBankId }) }
+    var showBankOptions by rememberSaveable(record.id) { mutableStateOf(false) }
+    var showFinanceOptions by rememberSaveable(record.id) { mutableStateOf(false) }
+    var showInlineBankForm by rememberSaveable(record.id) { mutableStateOf(banks.isEmpty()) }
+    var newBankName by rememberSaveable(record.id) {
+        mutableStateOf(record.bankName.takeUnless { it == "بانک شناسایی‌نشده" }.orEmpty())
+    }
+    var newBankCode by rememberSaveable(record.id) { mutableStateOf("") }
+    var newBankPatterns by rememberSaveable(record.id) { mutableStateOf("") }
+    var connectionFinanceId by rememberSaveable(record.id) {
+        mutableStateOf(financeAccounts.firstOrNull { a -> links.none { it.financeAccountId == a.id } }?.id.orEmpty())
+    }
+    var connectionTitle by rememberSaveable(record.id) {
+        mutableStateOf(financeAccounts.firstOrNull { it.id == connectionFinanceId }?.name.orEmpty())
+    }
+    var maskedAccount by rememberSaveable(record.id) { mutableStateOf("") }
+    var showRawMessage by rememberSaveable(record.id) { mutableStateOf(false) }
+    var atmToWallet by rememberSaveable(record.id) { mutableStateOf(false) }
     var externalTransfer by rememberSaveable(record.id) { mutableStateOf(false) }
-    var destinationId by rememberSaveable(record.id) { mutableStateOf(financeAccounts.firstOrNull{it.type=="cash"||it.type=="wallet"}?.id.orEmpty()) }
-    var destinationMenu by remember { mutableStateOf(false) }
-    val selectedLink=links.firstOrNull{it.id==linkId}
-    val amountInToman=record.amount?.let{ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)}
-    val wallets=financeAccounts.filter{it.type=="cash"||it.type=="wallet"}
-    val blocked=record.kind in setOf(BankSmsKind.FAILED,BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE)
-    val needsExternalConfirmation=record.kind in setOf(BankSmsKind.TRANSFER_OUT,BankSmsKind.TRANSFER_IN)
-    val canRegister=record.status!=BankSmsStatus.REGISTERED && !blocked &&
-        amountInToman!=null && amountInToman>0L && selectedLink!=null &&
-        (!needsExternalConfirmation||externalTransfer)
-    AlertDialog(onDismissRequest=onDismiss,title={Text("بررسی پیامک بانکی")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
-            Text(record.bankName + " · " + record.kind.label(),fontWeight=FontWeight.Bold)
-            Text(record.rawText.ifBlank{record.note},fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("سطح اطمینان: " + record.confidence.label(),fontSize=10.sp,
-                color=if(record.confidence==BankSmsConfidence.HIGH)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
-            val hasBalance=record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null
-            if(record.amount!=null) {
-                Text("مبلغ استخراج‌شده: " + MoneyFormat.formatTomanWithWords(amountInToman ?: record.amount),fontWeight=FontWeight.Bold)
-            }
-            if(record.amount!=null||hasBalance) {
-                Text("واحد پول را تأیید کن:",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=unit==BankSmsUnit.TOMAN,onClick={unit=BankSmsUnit.TOMAN});Text("تومان")
-                    RadioButton(selected=unit==BankSmsUnit.RIAL,onClick={unit=BankSmsUnit.RIAL});Text("ریال")
-                }
-                if(record.amount!=null&&amountInToman==null) Text("برای تبدیل ریال به تومان، مبلغ باید مضرب ۱۰ باشد.",color=MaterialTheme.colorScheme.error,fontSize=10.sp)
-            }
-            if(hasBalance) {
-                Text("موجودی بانک از مبلغ تراکنش جداست.",fontWeight=FontWeight.SemiBold,fontSize=11.sp)
-                record.reportedBalance?.let{Text("موجودی: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
-                record.availableBalance?.let{Text("قابل برداشت: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
-                record.blockedBalance?.let{Text("مسدود: " + MoneyFormat.formatTomanWithWords(ir.hesabkhane.app.data.BankSmsParser.toToman(it,unit)?:it),fontSize=10.sp)}
-            }
-            OutlinedButton(onClick={linkMenu=true},modifier=Modifier.fillMaxWidth()){Text(selectedLink?.accountTitle ?: "انتخاب حساب بانکی")}
-            DropdownMenu(expanded=linkMenu,onDismissRequest={linkMenu=false}) {
-                links.forEach { DropdownMenuItem(text={Text(it.accountTitle)},onClick={linkId=it.id;linkMenu=false}) }
-            }
-            if(needsExternalConfirmation) {
-                Text("این انتقال به حساب شخص دیگری انجام شده/از او دریافت شده است؟",fontSize=11.sp,fontWeight=FontWeight.SemiBold)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=externalTransfer,onClick={externalTransfer=true})
-                    Text("بله، انتقال بیرونی است")
-                    RadioButton(selected=!externalTransfer,onClick={externalTransfer=false})
-                    Text("خیر / هنوز مطمئن نیستم")
-                }
-                if(!externalTransfer) Text("برای انتقال بین حساب‌های خودت، دو پیامک مبدأ و مقصد را به دو حساب متصل کن؛ پیشنهاد انتقال داخلی در صفحه ظاهر می‌شود.",
-                    color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-            }
-            if(record.kind==BankSmsKind.ATM_WITHDRAWAL) {
-                Text("برداشت خودپرداز را چگونه ثبت می‌کنی؟",fontSize=10.sp)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=!atmToWallet,onClick={atmToWallet=false});Text("هزینهٔ نقدی")
-                    RadioButton(selected=atmToWallet,onClick={atmToWallet=true});Text("انتقال به کیف پول")
-                }
-                if(atmToWallet) {
-                    OutlinedButton(onClick={destinationMenu=true},modifier=Modifier.fillMaxWidth()){
-                        Text(wallets.firstOrNull{it.id==destinationId}?.name ?: "انتخاب کیف پول")
+    var destinationId by rememberSaveable(record.id) {
+        mutableStateOf(financeAccounts.firstOrNull { it.type == "cash" || it.type == "wallet" }?.id.orEmpty())
+    }
+
+    val selectedLink = links.firstOrNull { it.id == linkId }
+    val selectedBank = selectedLink?.let { selected -> banks.firstOrNull { it.id == selected.bankId } }
+        ?: banks.firstOrNull { it.id == selectedBankId }
+    val selectedFinance = selectedLink?.let { selected -> financeAccounts.firstOrNull { it.id == selected.financeAccountId } }
+    val matchingLinks = if (selectedBankId.isBlank()) emptyList() else links.filter { it.bankId == selectedBankId }
+    val wallets = financeAccounts.filter { it.type == "cash" || it.type == "wallet" }
+    val balanceValues = listOfNotNull(record.reportedBalance, record.availableBalance, record.blockedBalance)
+    val convertedBalanceValues = balanceValues.map { BankSmsParser.toToman(it, unit) }
+    val hasConvertibleBalance = convertedBalanceValues.any { it != null }
+    val hasUnconvertibleBalance = convertedBalanceValues.any { it == null }
+    val hasBalance = balanceValues.isNotEmpty()
+    val amountInToman = record.amount?.let { BankSmsParser.toToman(it, unit) }
+    val blockedKinds = record.kind in setOf(
+        BankSmsKind.FAILED, BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL,
+        BankSmsKind.SECURITY_CODE, BankSmsKind.BALANCE
+    )
+    val isRefundOrReversal = record.kind == BankSmsKind.REFUND || record.kind == BankSmsKind.REVERSAL
+    val needsExternalConfirmation = record.kind == BankSmsKind.TRANSFER_OUT || record.kind == BankSmsKind.TRANSFER_IN
+    val isRegistered = record.status == BankSmsStatus.REGISTERED
+    val hasValidAmount = amountInToman != null && amountInToman > 0L
+    val canUpdateBalance = hasBalance && hasConvertibleBalance && selectedLink != null &&
+        unit != BankSmsUnit.UNKNOWN && !isRegistered
+    val canRegister = !isRegistered && !blockedKinds && !isRefundOrReversal && hasValidAmount &&
+        selectedLink != null && (!needsExternalConfirmation || externalTransfer) &&
+        (record.kind != BankSmsKind.ATM_WITHDRAWAL || !atmToWallet || wallets.any { it.id == destinationId })
+    val canQueueRefundReview = !isRegistered && isRefundOrReversal && hasValidAmount && selectedLink != null
+    val availableFinanceAccounts = financeAccounts.filter { account ->
+        links.none { it.financeAccountId == account.id }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(banks.map { it.id }) {
+        if (selectedBankId.isBlank() || banks.none { it.id == selectedBankId }) {
+            selectedBankId = banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id.orEmpty()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(links.map { it.id }) {
+        if (linkId.isBlank() || links.none { it.id == linkId }) {
+            linkId = links.firstOrNull { it.bankId == selectedBankId }?.id.orEmpty()
+        }
+    }
+
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.94f)) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            when (record.kind) {
+                                BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN -> "↓"
+                                BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.ATM_WITHDRAWAL,
+                                BankSmsKind.TRANSFER_OUT, BankSmsKind.BANK_FEE -> "↑"
+                                BankSmsKind.BALANCE -> "≋"
+                                else -> "!"
+                            },
+                            Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontSize = 23.sp, fontWeight = FontWeight.Bold
+                        )
                     }
-                    DropdownMenu(expanded=destinationMenu,onDismissRequest={destinationMenu=false}) {
-                        wallets.forEach { DropdownMenuItem(text={Text(it.name)},onClick={destinationId=it.id;destinationMenu=false}) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("بررسی تراکنش بانکی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(record.bankName + " · " + record.kind.label(),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(
+                        color = when (record.status) {
+                            BankSmsStatus.PENDING -> MaterialTheme.colorScheme.tertiaryContainer
+                            BankSmsStatus.SUSPICIOUS -> MaterialTheme.colorScheme.errorContainer
+                            BankSmsStatus.REGISTERED -> MaterialTheme.colorScheme.primaryContainer
+                            BankSmsStatus.IGNORED -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(record.status.label(), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Card(
+                    Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("مبلغ شناسایی‌شده", color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelMedium)
+                        if (record.amount != null) {
+                            Text(
+                                if (amountInToman != null) MoneyFormat.formatTomanWithWords(amountInToman)
+                                else MoneyFormat.formatRawAmountWithWords(record.amount, unit.label()),
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        } else {
+                            Text("مبلغی در پیامک شناسایی نشد", style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(DateDisplay.format(record.transactionAt ?: record.receivedAt),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp)
+                            Text(
+                                java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa"))
+                                    .format(java.util.Date(record.transactionAt ?: record.receivedAt)),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp
+                            )
+                        }
+                        if (!record.reference.isNullOrBlank()) {
+                            Text("شناسهٔ پیگیری: " + record.reference,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+
+                if (record.amount != null || hasBalance) {
+                    ReviewSectionTitle("۱. تأیید واحد پول")
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("واحد ثبت‌شده در پیامک را بررسی کن. مبلغ نهایی در دفتر مالی به تومان ذخیره می‌شود.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.FilterChip(
+                                selected = unit == BankSmsUnit.TOMAN, onClick = { unit = BankSmsUnit.TOMAN },
+                                label = { Text("تومان") }, modifier = Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = unit == BankSmsUnit.RIAL, onClick = { unit = BankSmsUnit.RIAL },
+                                label = { Text("ریال") }, modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (unit == BankSmsUnit.UNKNOWN) {
+                            ReviewInlineNotice("واحد پول هنوز تأیید نشده است؛ برای فعال‌شدن ثبت، تومان یا ریال را انتخاب کن.", true)
+                        } else if (record.amount != null && amountInToman == null) {
+                            ReviewInlineNotice("مبلغ ریالی باید مضرب ۱۰ باشد تا تبدیل آن به تومان دقیق و بدون گرد کردن باشد.", true)
+                        } else if (amountInToman != null) {
+                            ReviewInlineNotice("مبلغ تأییدشده برای دفتر مالی: " + MoneyFormat.formatTomanWithWords(amountInToman), false)
+                        }
+                    }
+                }
+
+                if (hasBalance) {
+                    ReviewSectionTitle("۲. موجودی اعلام‌شدهٔ بانک")
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("این ارقام از مبلغ خود تراکنش جدا هستند و فقط با انتخاب عملیات موجودی ذخیره می‌شوند.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            record.reportedBalance?.let { ReviewAmountRow("موجودی کل", it, unit) }
+                            record.availableBalance?.let { ReviewAmountRow("موجودی قابل برداشت", it, unit) }
+                            record.blockedBalance?.let { ReviewAmountRow("موجودی مسدود", it, unit) }
+                            if (unit != BankSmsUnit.UNKNOWN && hasUnconvertibleBalance) {
+                                ReviewInlineNotice(
+                                    "بعضی ارقام موجودی با واحد انتخاب‌شده قابل تبدیل دقیق نیستند؛ فقط مقادیر قابل تبدیل ذخیره می‌شوند.",
+                                    true
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ReviewSectionTitle(if (hasBalance) "۳. حساب بانکی مرتبط" else "۲. انتخاب حساب بانکی")
+                Card(
+                    Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        if (selectedLink != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
+                                    Text("بانک", Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 10.sp)
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(selectedLink.accountTitle, fontWeight = FontWeight.Bold)
+                                    val detail = listOfNotNull(
+                                        selectedBank?.bankName ?: record.bankName,
+                                        selectedFinance?.name,
+                                        selectedLink.maskedAccountNumber.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ")
+                                    Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            }
+                        } else {
+                            Text("هنوز حسابی برای این بانک متصل نشده است.", fontWeight = FontWeight.SemiBold)
+                            Text("یک حساب دفتر را به بانک وصل کن؛ این کار به‌تنهایی هیچ تراکنشی ثبت نمی‌کند.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showLinkOptions = !showLinkOptions },
+                            Modifier.fillMaxWidth(), enabled = matchingLinks.isNotEmpty()
+                        ) {
+                            Text(if (showLinkOptions) "بستن فهرست حساب‌ها"
+                                else if (selectedLink == null) "فهرست حساب‌های متصل" else "تغییر حساب بانکی")
+                        }
+                        androidx.compose.animation.AnimatedVisibility(showLinkOptions && matchingLinks.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                matchingLinks.forEach { option ->
+                                    val accountName = financeAccounts.firstOrNull { it.id == option.financeAccountId }?.name
+                                        ?: "حساب دفتر پیدا نشد"
+                                    Surface(
+                                        Modifier.fillMaxWidth().clickable { linkId = option.id; showLinkOptions = false },
+                                        color = if (option.id == linkId) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(13.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp, if (option.id == linkId) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(option.accountTitle, fontWeight = FontWeight.SemiBold)
+                                                Text(accountName + " · " + option.maskedAccountNumber.ifBlank { "شماره حساب ثبت نشده" },
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                            }
+                                            if (option.id == linkId) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(onClick = { showCreateLink = !showCreateLink }, Modifier.fillMaxWidth()) {
+                            Text(if (showCreateLink) "بستن فرم اتصال حساب" else "＋ اتصال حساب جدید")
+                        }
+                        androidx.compose.animation.AnimatedVisibility(showCreateLink) {
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Text("اتصال جدید", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                if (banks.isNotEmpty()) {
+                                    Text("بانک", style = MaterialTheme.typography.labelMedium)
+                                    OutlinedButton(onClick = { showBankOptions = !showBankOptions }, Modifier.fillMaxWidth()) {
+                                        Text(banks.firstOrNull { it.id == selectedBankId }?.bankName ?: "انتخاب بانک")
+                                    }
+                                    androidx.compose.animation.AnimatedVisibility(showBankOptions) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            banks.forEach { bank ->
+                                                Surface(
+                                                    Modifier.fillMaxWidth().clickable {
+                                                        selectedBankId = bank.id
+                                                        linkId = links.firstOrNull { it.bankId == bank.id }?.id.orEmpty()
+                                                        showBankOptions = false
+                                                    },
+                                                    color = if (bank.id == selectedBankId) MaterialTheme.colorScheme.primaryContainer
+                                                        else MaterialTheme.colorScheme.surface,
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Text(bank.bankName, Modifier.padding(11.dp),
+                                                        fontWeight = if (bank.id == selectedBankId) FontWeight.Bold else FontWeight.Normal)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    ReviewInlineNotice("برای این پیامک هنوز پروفایل بانکی نداریم. ابتدا نام بانک را ثبت کن.", true)
+                                }
+
+                                OutlinedButton(onClick = { showInlineBankForm = !showInlineBankForm }, Modifier.fillMaxWidth()) {
+                                    Text(if (showInlineBankForm) "بستن فرم افزودن بانک" else "＋ افزودن پروفایل بانک")
+                                }
+                                androidx.compose.animation.AnimatedVisibility(showInlineBankForm) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        OutlinedTextField(newBankName, { newBankName = it }, Modifier.fillMaxWidth(),
+                                            singleLine = true, label = { Text("نام بانک") })
+                                        OutlinedTextField(newBankCode, { newBankCode = it }, Modifier.fillMaxWidth(),
+                                            singleLine = true, label = { Text("کد بانک (اختیاری)") })
+                                        OutlinedTextField(newBankPatterns, { newBankPatterns = it }, Modifier.fillMaxWidth(),
+                                            singleLine = true, label = { Text("شناسهٔ فرستنده (اختیاری)") })
+                                        Button(
+                                            onClick = {
+                                                val cleanName = newBankName.trim()
+                                                onAddBank(cleanName, newBankCode.trim(), newBankPatterns.trim())
+                                                selectedBankId = banks.firstOrNull { it.bankName.equals(cleanName, ignoreCase = true) }?.id
+                                                    ?: banks.lastOrNull()?.id.orEmpty()
+                                                showInlineBankForm = false
+                                            },
+                                            enabled = newBankName.isNotBlank(), modifier = Modifier.fillMaxWidth()
+                                        ) { Text("ذخیره بانک") }
+                                    }
+                                }
+
+                                Text("حساب دفتر مالی", style = MaterialTheme.typography.labelMedium)
+                                OutlinedButton(
+                                    onClick = { showFinanceOptions = !showFinanceOptions },
+                                    Modifier.fillMaxWidth(), enabled = availableFinanceAccounts.isNotEmpty()
+                                ) {
+                                    Text(availableFinanceAccounts.firstOrNull { it.id == connectionFinanceId }?.name
+                                        ?: "انتخاب حساب دفتر")
+                                }
+                                androidx.compose.animation.AnimatedVisibility(showFinanceOptions) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        availableFinanceAccounts.forEach { account ->
+                                            Surface(
+                                                Modifier.fillMaxWidth().clickable {
+                                                    connectionFinanceId = account.id
+                                                    connectionTitle = account.name
+                                                    showFinanceOptions = false
+                                                },
+                                                color = if (account.id == connectionFinanceId) MaterialTheme.colorScheme.primaryContainer
+                                                    else MaterialTheme.colorScheme.surface,
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Text(account.name, Modifier.padding(11.dp),
+                                                    fontWeight = if (account.id == connectionFinanceId) FontWeight.Bold else FontWeight.Normal)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (financeAccounts.isEmpty()) {
+                                    ReviewInlineNotice("هنوز حساب مالی در دفتر ساخته نشده است؛ ابتدا از بخش «حساب‌ها» یک حساب بساز.", true)
+                                } else if (availableFinanceAccounts.isEmpty()) {
+                                    ReviewInlineNotice("همهٔ حساب‌های دفتر به یک حساب بانکی متصل‌اند. از فهرست حساب‌های متصل، حساب موجود را انتخاب کن.", true)
+                                }
+                                OutlinedTextField(connectionTitle, { connectionTitle = it }, Modifier.fillMaxWidth(),
+                                    singleLine = true, label = { Text("عنوان حساب بانکی") })
+                                OutlinedTextField(maskedAccount, { maskedAccount = BankSmsParser.normalize(it).take(24) },
+                                    Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("شماره حساب ماسک‌شده (اختیاری)") })
+                                Text("هر حساب دفتر فقط یک بار به یک حساب بانکی وصل می‌شود؛ چند کارت می‌توانند به همان اتصال متصل باشند.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        val cleanTitle = connectionTitle.trim().ifBlank {
+                                            financeAccounts.firstOrNull { it.id == connectionFinanceId }?.name.orEmpty()
+                                        }
+                                        onAddBankLink(selectedBankId, connectionFinanceId, cleanTitle, maskedAccount.trim())
+                                        val created = links.firstOrNull {
+                                            it.bankId == selectedBankId && it.financeAccountId == connectionFinanceId
+                                        }
+                                        if (created != null) {
+                                            linkId = created.id
+                                            showCreateLink = false
+                                            showLinkOptions = false
+                                        }
+                                    },
+                                    enabled = selectedBankId.isNotBlank() && connectionFinanceId.isNotBlank() &&
+                                        connectionTitle.isNotBlank() &&
+                                        availableFinanceAccounts.any { it.id == connectionFinanceId },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("ساخت اتصال و انتخاب همین حساب") }
+                            }
+                        }
+                    }
+                }
+
+                if (needsExternalConfirmation) {
+                    ReviewSectionTitle("۴. نوع انتقال")
+                    Text("مشخص کن انتقال به شخص دیگری بوده یا بین حساب‌های خودت انجام شده است.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(
+                            selected = externalTransfer, onClick = { externalTransfer = true },
+                            label = { Text("انتقال بیرونی") }, modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = !externalTransfer, onClick = { externalTransfer = false },
+                            label = { Text("بین حساب‌های خودم") }, modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (!externalTransfer) {
+                        ReviewInlineNotice("ثبت به‌عنوان انتقال بیرونی متوقف است. دو پیامک مبدأ و مقصد را به حساب‌های خود متصل کن تا پیشنهاد انتقال داخلی بررسی شود.", false)
+                    }
+                }
+
+                if (record.kind == BankSmsKind.ATM_WITHDRAWAL) {
+                    ReviewSectionTitle("۵. نحوهٔ ثبت برداشت خودپرداز")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(
+                            selected = !atmToWallet, onClick = { atmToWallet = false },
+                            label = { Text("هزینهٔ نقدی") }, modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = atmToWallet, onClick = { atmToWallet = true },
+                            label = { Text("انتقال به کیف پول") }, modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (atmToWallet) {
+                        Text("کیف پول یا حساب نقدی مقصد را انتخاب کن.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (wallets.isEmpty()) {
+                            ReviewInlineNotice("هیچ حساب نقدی یا کیف پولی برای مقصد وجود ندارد؛ برداشت را به‌عنوان هزینهٔ نقدی ثبت کن یا ابتدا کیف پول بساز.", true)
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                wallets.forEach { wallet ->
+                                    Surface(
+                                        Modifier.fillMaxWidth().clickable { destinationId = wallet.id },
+                                        color = if (wallet.id == destinationId) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(wallet.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                            if (wallet.id == destinationId) Text("✓", color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (record.confidence != BankSmsConfidence.HIGH || record.status == BankSmsStatus.SUSPICIOUS) {
+                    ReviewInlineNotice(
+                        "اطمینان تشخیص: " + record.confidence.label() +
+                            if (record.status == BankSmsStatus.SUSPICIOUS) " · این پیامک مشکوک علامت‌گذاری شده است."
+                            else " · پیش از ثبت، متن و مبلغ را با پیام بانک تطبیق بده.",
+                        true
+                    )
+                } else {
+                    ReviewInlineNotice("اطمینان تشخیص بالا؛ ثبت مالی همچنان فقط با اقدام صریح شما انجام می‌شود.", false)
+                }
+                if (record.note.isNotBlank()) {
+                    Text(record.note, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (record.transactionAt == null) {
+                    ReviewInlineNotice("تاریخ واقعی تراکنش در متن نبود؛ زمان دریافت پیامک برای ثبت استفاده می‌شود.", true)
+                }
+                if (record.rawText.isNotBlank()) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { showRawMessage = !showRawMessage }, modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (showRawMessage) "بستن متن کامل پیامک" else "مشاهدهٔ متن کامل پیامک") }
+                    androidx.compose.animation.AnimatedVisibility(showRawMessage) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                            Text(record.rawText, Modifier.fillMaxWidth().padding(13.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
-            if(record.note.isNotBlank()) Text(record.note,color=MaterialTheme.colorScheme.tertiary,fontSize=10.sp)
-            if(record.transactionAt==null) Text("تاریخ واقعی تراکنش در متن نبود؛ زمان دریافت پیامک برای ثبت استفاده می‌شود.",
-                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-        }
-    },confirmButton={
-        Column(horizontalAlignment=Alignment.End) {
-            if(selectedLink!=null && record.status!=BankSmsStatus.REGISTERED) {
-                TextButton(onClick={onAssignAccount(linkId)}){Text("فقط اتصال به این حساب")}
+
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp, shadowElevation = 4.dp
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val actionHint = when {
+                        isRegistered -> "این پیامک قبلاً در دفتر مالی ثبت شده است."
+                        blockedKinds && record.kind != BankSmsKind.BALANCE -> "این نوع پیامک تراکنش مالی قابل ثبت ندارد."
+                        record.kind == BankSmsKind.BALANCE && !hasBalance -> "موجودی قابل استفاده‌ای در پیامک پیدا نشد."
+                        (record.amount != null || hasBalance) && unit == BankSmsUnit.UNKNOWN -> "برای ادامه، واحد پول را مشخص کن."
+                        hasBalance && unit != BankSmsUnit.UNKNOWN && !hasConvertibleBalance ->
+                            "هیچ‌یک از ارقام موجودی با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
+                        record.amount != null && amountInToman == null -> "مبلغ با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
+                        record.amount == null && !hasBalance && !blockedKinds && !isRefundOrReversal ->
+                            "مبلغ تراکنش در پیامک پیدا نشد؛ این پیامک را ثبت نکن و متن اصلی را بررسی کن."
+                        selectedLink == null -> "یک حساب بانکی متصل را انتخاب کن یا اتصال جدید بساز."
+                        needsExternalConfirmation && !externalTransfer -> "نوع انتقال را مشخص کن؛ انتقال داخلی در بخش تطبیق ثبت می‌شود."
+                        record.kind == BankSmsKind.ATM_WITHDRAWAL && atmToWallet && wallets.none { it.id == destinationId } ->
+                            "کیف پول مقصد را انتخاب کن."
+                        else -> null
+                    }
+                    if (actionHint != null) {
+                        Text(actionHint, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    if (canRegister) {
+                        Button(onClick = { onRegister(unit, linkId, atmToWallet, destinationId.takeIf { atmToWallet }) },
+                            modifier = Modifier.fillMaxWidth()) { Text("تأیید و ثبت در دفتر") }
+                    } else if (canQueueRefundReview) {
+                        Button(onClick = { onRegister(unit, linkId, false, null) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ارسال برگشت وجه برای بررسی دستی")
+                        }
+                    } else if (hasBalance && !isRegistered) {
+                        Button(onClick = { onUpdateBalance(unit, linkId) }, enabled = canUpdateBalance,
+                            modifier = Modifier.fillMaxWidth()) { Text("ذخیرهٔ موجودی بانک") }
+                    }
+                    if (canUpdateBalance && (canRegister || canQueueRefundReview)) {
+                        OutlinedButton(onClick = { onUpdateBalance(unit, linkId) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("فقط به‌روزرسانی موجودی بانک")
+                        }
+                    }
+
+                    if (selectedLink != null && !isRegistered) {
+                        OutlinedButton(onClick = { onAssignAccount(linkId) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("فقط اتصال پیامک به این حساب")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (!isRegistered && record.status != BankSmsStatus.IGNORED) {
+                            androidx.compose.material3.TextButton(onClick = onIgnore) {
+                                Text("نادیده‌گرفتن", color = MaterialTheme.colorScheme.error)
+                            }
+                        } else Spacer(Modifier)
+                        androidx.compose.material3.TextButton(onClick = onDismiss) { Text("بستن") }
+                    }
+                }
             }
-            if(record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null) {
-                TextButton(onClick={if(selectedLink!=null)onUpdateBalance(unit,linkId)},enabled=selectedLink!=null){Text("فقط به‌روزرسانی موجودی بانک")}
-            }
-            TextButton(onClick={onRegister(unit,linkId,atmToWallet,destinationId)},
-                enabled=canRegister&&(!atmToWallet||destinationId.isNotBlank())){Text("تأیید و ثبت در دفتر")}
         }
-    },dismissButton={
-        Row {
-            TextButton(onClick=onIgnore){Text("نادیده‌گرفتن")}
-            TextButton(onClick=onDismiss){Text("بستن")}
-        }
-    })
+    }
+}
+
+@Composable
+private fun ReviewSectionTitle(value:String) {
+    Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface)
+}
+
+@Composable
+private fun ReviewInlineNotice(value:String,isWarning:Boolean) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = if (isWarning) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(13.dp)
+    ) {
+        Text(value, Modifier.padding(11.dp),
+            color = if (isWarning) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ReviewAmountRow(label:String,rawAmount:Long,unit:BankSmsUnit) {
+    val valueInToman = BankSmsParser.toToman(rawAmount, unit)
+    val displayValue = valueInToman?.let { MoneyFormat.formatTomanWithWords(it) }
+        ?: if (unit == BankSmsUnit.UNKNOWN) "واحد پول را تأیید کن" else "با واحد انتخابی قابل تبدیل دقیق نیست"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(displayValue, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 private fun BankSmsKind.label():String=when(this) {

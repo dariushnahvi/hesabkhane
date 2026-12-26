@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +61,7 @@ import ir.hesabkhane.app.data.RecurringTransaction
 import ir.hesabkhane.app.data.UserSettings
 import java.util.Calendar
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecurringScreen(
     rules:List<RecurringTransaction>,
@@ -68,6 +71,7 @@ fun RecurringScreen(
     onRegister:(RecurringTransaction)->Unit,
     onDelete:(RecurringTransaction)->Unit
 ) {
+    var pendingRuleDelete by remember { mutableStateOf<RecurringTransaction?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("تراکنش‌های تکرارشونده",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -87,15 +91,27 @@ fun RecurringScreen(
                     Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Text("${MoneyFormat.formatTomanWithWords(rule.amount)}",fontWeight=FontWeight.SemiBold)
                     Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        modifier=Modifier.fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(4.dp),
+                        verticalArrangement=Arrangement.spacedBy(3.dp)
+                    ) {
                         OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
                         TextButton(onClick={onEdit(rule)}){Text("ویرایش")}
                         TextButton(onClick={onToggle(rule)}){Text(if(rule.active)"توقف" else "فعال‌سازی")}
-                        TextButton(onClick={onDelete(rule)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                        TextButton(onClick={pendingRuleDelete=rule}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
         }
+    }
+    pendingRuleDelete?.let { rule ->
+        ConfirmActionDialog(
+            title = "حذف قاعدهٔ تکرارشونده؟",
+            message = "قاعده حذف می‌شود و دیگر نوبت جدیدی برای آن پیشنهاد نمی‌شود؛ تراکنش‌هایی که قبلاً ثبت کرده‌ای باقی می‌مانند.",
+            onDismiss = { pendingRuleDelete = null },
+            onConfirm = { pendingRuleDelete = null; onDelete(rule) }
+        )
     }
 }
 
@@ -117,6 +133,16 @@ fun RecurringDialog(
     var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
     val parsedAmount=MoneyFormat.parseToman(amount)
     val parsedInterval=MoneyFormat.normalizeDigits(interval).toIntOrNull()
+    val validationMessage = when {
+        title.isBlank() -> "عنوان قاعده را وارد کن."
+        accounts.isEmpty() -> "برای ثبت نوبت‌های این قاعده، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب مالی را انتخاب کن."
+        parsedAmount == null -> "مبلغ را با رقم معتبر وارد کن."
+        parsedAmount <= 0L -> "مبلغ باید بیشتر از صفر باشد."
+        category.isBlank() -> "دسته‌بندی را وارد کن."
+        parsedInterval == null || parsedInterval !in 1..365 -> "فاصلهٔ تکرار باید بین ۱ تا ۳۶۵ روز باشد."
+        else -> null
+    }
     AlertDialog(
         onDismissRequest=onDismiss,
         title={Text(if(initial==null)"قاعدهٔ تکرارشوندهٔ جدید" else "ویرایش قاعدهٔ تکرارشونده")},
@@ -139,6 +165,7 @@ fun RecurringDialog(
                 OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()) {
                     Text("اولین سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(nextDue)}")
                 }
+                FormValidationHint(validationMessage)
             }
         },
         confirmButton={
@@ -160,6 +187,7 @@ fun RecurringDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BillsScreen(
     bills:List<BillReminder>,
@@ -170,6 +198,7 @@ fun BillsScreen(
     onSnooze:(BillReminder)->Unit,
     onDelete:(BillReminder)->Unit
 ) {
+    var pendingBillDelete by remember { mutableStateOf<BillReminder?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("قبض‌ها و بدهی‌ها",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -189,15 +218,27 @@ fun BillsScreen(
                         fontSize=12.sp)
                     Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    FlowRow(
+                        modifier=Modifier.fillMaxWidth(),
+                        horizontalArrangement=Arrangement.spacedBy(5.dp),
+                        verticalArrangement=Arrangement.spacedBy(3.dp)
+                    ) {
                         OutlinedButton(onClick={onPay(bill)},enabled=!bill.paid){Text("ثبت پرداخت")}
                         TextButton(onClick={onSnooze(bill)},enabled=!bill.paid){Text("تعویق یک‌روزه")}
                         TextButton(onClick={onEdit(bill)}){Text("ویرایش")}
-                        TextButton(onClick={onDelete(bill)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                        TextButton(onClick={pendingBillDelete=bill}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
         }
+    }
+    pendingBillDelete?.let { bill ->
+        ConfirmActionDialog(
+            title = "حذف یادآور قبض؟",
+            message = "یادآور «" + bill.title + "» و اعلان‌های زمان‌بندی‌شدهٔ آن حذف می‌شوند. تراکنش پرداخت‌شدهٔ دفتر مالی، در صورت وجود، دست‌نخورده می‌ماند.",
+            onDismiss = { pendingBillDelete = null },
+            onConfirm = { pendingBillDelete = null; onDelete(bill) }
+        )
     }
 }
 
@@ -217,6 +258,15 @@ fun BillDialog(
     var monthly by rememberSaveable(initial?.id){mutableStateOf(initial?.repeatMonthly?:false)}
     var showDate by rememberSaveable(initial?.id){mutableStateOf(false)}
     val parsed=MoneyFormat.parseToman(amount.ifBlank{"0"})
+    val validationMessage = when {
+        title.isBlank() -> "عنوان قبض یا بدهی را وارد کن."
+        accounts.isEmpty() -> "برای یادآور پرداخت، ابتدا یک حساب مالی بساز."
+        accountId.isBlank() -> "حساب پرداخت را انتخاب کن."
+        parsed == null -> "مبلغ را با رقم معتبر وارد کن."
+        parsed < 0L -> "مبلغ نمی‌تواند منفی باشد."
+        category.isBlank() -> "دسته‌بندی را وارد کن."
+        else -> null
+    }
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(initial==null)"یادآور قبض جدید" else "ویرایش یادآور")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             AccountSelector(accounts,accountId,"حساب پرداخت", {accountId=it})
@@ -232,6 +282,7 @@ fun BillDialog(
                 Text("تکرار ماهانه")
                 Switch(checked=monthly,onCheckedChange={monthly=it})
             }
+            FormValidationHint(validationMessage)
         }},
         confirmButton={TextButton(onClick={
             if(title.isNotBlank()&&parsed!=null&&parsed>=0&&accountId.isNotBlank()&&category.isNotBlank()) {
@@ -250,6 +301,7 @@ fun BillDialog(
 @Composable
 fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(String)->Unit) {
     var newCategory by rememberSaveable{mutableStateOf("")}
+    var pendingCategoryDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
             Text("دسته‌بندی‌های سفارشی",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
@@ -262,10 +314,18 @@ fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(Stri
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(category,fontWeight=FontWeight.Medium)
-                    TextButton(onClick={onDelete(category)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
+                    TextButton(onClick={pendingCategoryDelete=category}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                 }
             }
         }
+    }
+    pendingCategoryDelete?.let { category ->
+        ConfirmActionDialog(
+            title = "حذف دسته‌بندی سفارشی؟",
+            message = "دسته‌بندی «" + category + "» از گزینه‌های جدید حذف می‌شود؛ تراکنش‌های قبلی بدون تغییر باقی می‌مانند.",
+            onDismiss = { pendingCategoryDelete = null },
+            onConfirm = { pendingCategoryDelete = null; onDelete(category) }
+        )
     }
 }
 
