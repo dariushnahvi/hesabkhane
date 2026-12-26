@@ -104,7 +104,7 @@ private enum class Screen(val title: String, val mark: String) {
     BILLS("قبض‌ها", "▣"),
     CATEGORIES("دسته‌بندی‌ها", "☷"),
     SETTINGS("تنظیمات", "⚙"),
-    BANK_SMS("پیامک بانکی", "▤"),
+    BANK_SMS("مرکز پیامک‌ها", "▧"),
     CAPITAL("سرمایه", "◈"),
     INSIGHTS("تحلیل هوشمند", "✦"),
     BACKUP("پشتیبان‌گیری", "↻")
