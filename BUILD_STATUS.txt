@@ -1,12 +1,17 @@
+Login family photo asset update (1.6.7):
+- Replaced the previous low-resolution 320x180 JPEG with the supplied Sunny Seaside family photo, cropped for the wide login hero and optimized to 640x337 WebP.
+- The resource ID remains R.drawable.login_portrait and the Compose painterResource rendering path is retained.
+- versionCode 28 / versionName 1.6.7.
+
 Login photo rendering fix (1.6.6):
 - Replaced the manually decoded BitmapFactory/BitmapPainter path and silent null fallback with Compose painterResource for the packaged login_portrait drawable.
 - The login hero Image now receives the resource painter directly; the photo and surrounding login behavior are otherwise unchanged.
 - versionCode 27 / versionName 1.6.6.
 
-HesabKhane 1.6.6 (versionCode 27)
+HesabKhane 1.6.7 (versionCode 28)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
-Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo uses Compose painterResource from app/src/main/res/drawable-nodpi/login_portrait.jpg.
+Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo uses the supplied Sunny Seaside family photo, optimized as app/src/main/res/drawable-nodpi/login_portrait.webp and loaded with Compose painterResource.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
