@@ -764,8 +764,7 @@ private fun BankSmsReviewDialog(
 
     androidx.compose.runtime.LaunchedEffect(banks.map { it.id }) {
         if (selectedBankId.isBlank() || banks.none { it.id == selectedBankId }) {
-            selectedBankId = banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id
-                ?: banks.firstOrNull()?.id.orEmpty()
+            selectedBankId = banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id.orEmpty()
         }
     }
     androidx.compose.runtime.LaunchedEffect(links.map { it.id }) {
@@ -1210,6 +1209,11 @@ private fun BankSmsReviewDialog(
                     } else {
                         Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
                             Text(if (isRegistered) "قبلاً ثبت شده" else "ثبت پس از تکمیل موارد بالا")
+                        }
+                    }
+                    if (canRegister && canUpdateBalance) {
+                        OutlinedButton(onClick = { onUpdateBalance(unit, linkId) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("فقط به‌روزرسانی موجودی بانک")
                         }
                     }
 
