@@ -269,6 +269,10 @@ fun BankSmsAssistantScreen(
                             }
                             OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
                                 enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
+                            if(bankLinks.isEmpty()) Text(
+                                "برای افزودن کارت، ابتدا یک حساب بانکی را به حساب دفتر متصل کن.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+                            )
                             cards.forEach { card ->
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                                     horizontalArrangement=Arrangement.SpaceBetween) {
@@ -692,13 +696,13 @@ private fun BankAccountLinkDialog(
             DropdownMenu(expanded=accountMenu,onDismissRequest={accountMenu=false}) {
                 accounts.forEach { DropdownMenuItem(text={Text(it.name)},onClick={financeId=it.id;accountMenu=false}) }
             }
-            OutlinedTextField(title,{title=it},label={Text("عنوان حساب بانکی")},singleLine=true)
+            OutlinedTextField(title,{title=it},label={Text("عنوان حساب بانکی (اختیاری)")},singleLine=true)
             OutlinedTextField(masked,{masked=it},label={Text("شماره حساب ماسک‌شده (اختیاری)")},singleLine=true)
             Text("هر حساب دفتر فقط یک بار به یک حساب بانکی واقعی متصل می‌شود؛ کارت‌های دیگر به همین پیوند وصل خواهند شد.",
                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
         }
-    },confirmButton={TextButton(onClick={onSave(bankId,financeId,title.ifBlank{finance?.name.orEmpty()},masked)},
-        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&title.isNotBlank()&&existing.none{it.financeAccountId==financeId}){Text("اتصال")}},
+    },confirmButton={TextButton(onClick={onSave(bankId,financeId,title.trim().ifBlank{finance?.name.orEmpty()},masked)},
+        enabled=bankId.isNotBlank()&&financeId.isNotBlank()&&finance!=null&&existing.none{it.financeAccountId==financeId}){Text("اتصال")}},
         dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}})
 }
 
