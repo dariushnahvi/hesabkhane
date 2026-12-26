@@ -1,7 +1,12 @@
-HesabKhane 1.6.5 (versionCode 26)
+Login photo rendering fix (1.6.6):
+- Replaced the manually decoded BitmapFactory/BitmapPainter path and silent null fallback with Compose painterResource for the packaged login_portrait drawable.
+- The login hero Image now receives the resource painter directly; the photo and surrounding login behavior are otherwise unchanged.
+- versionCode 27 / versionName 1.6.6.
+
+HesabKhane 1.6.6 (versionCode 27)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
-Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
+Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo uses Compose painterResource from app/src/main/res/drawable-nodpi/login_portrait.jpg.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
