@@ -1,10 +1,15 @@
-HesabKhane 1.6.0 (versionCode 21)
+HesabKhane 1.6.1 (versionCode 22)
 Application ID: ir.hesabkhane.app
 Build target: installable debug APK
 Launcher and splash artwork: supplied family image; Android 12+ system splash uses the supplied launcher artwork. The welcome photo is decoded defensively with a safe fallback.
 Compile SDK / Target SDK: 36
 Minimum SDK: 26
 Java: 17
+
+Dashboard redesign (1.6.1):
+- Home screen reorganized around total account balance, lifetime ledger income/expense, quick actions and a seven-day net-flow chart with localized day labels.
+- Account cards, latest transactions, savings goals and bank SMS assistant remain accessible from the home screen.
+- Amount concealment continues to be handled by the shared MoneyFormat privacy setting; no finance data schema, calculations, navigation routes or storage format changed.
 
 Design system and appearance (1.6.0):
 - Central Material 3 color palettes, semantic finance colors, typography, rounded-corner tokens and spacing tokens.
