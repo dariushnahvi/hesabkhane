@@ -1027,6 +1027,7 @@ fun AccountsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SavingsScreen(
     goals: List<SavingGoal>,
@@ -1055,7 +1056,11 @@ fun SavingsScreen(
                         Text("آخرین حساب واریز: ${accounts.firstOrNull { it.id == goal.accountId }?.name ?: "نامشخص"}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         GoalProgress(goal)
                         Text("موجودی واقعی قابل برداشت: ${MoneyFormat.formatTomanWithWords(withdrawable)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             OutlinedButton(onClick = { onEdit(goal) }) { Text("ویرایش") }
                             OutlinedButton(onClick = { onContribute(goal) }) { Text("افزودن") }
                             OutlinedButton(onClick = { onWithdraw(goal) }, enabled = withdrawable > 0L) { Text("برداشت") }
@@ -1146,6 +1151,7 @@ fun ReportsScreen(entries:List<FinanceEntry>,assets:List<AssetItem>) {
             dismissButton={TextButton(onClick={pickTo=false}){Text("انصراف")}}){DatePicker(state=state,showModeToggle=false)}
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InstallmentsScreen(
     plans: List<InstallmentPlan>,
@@ -1196,7 +1202,11 @@ fun InstallmentsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         OutlinedButton(onClick = { onMarkPaid(plan) }, enabled = remainingCount > 0) { Text("پرداخت قسط") }
                         TextButton(onClick = { onEdit(plan) }) { Text("ویرایش") }
                         TextButton(onClick = { pendingPlanDelete = plan }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
