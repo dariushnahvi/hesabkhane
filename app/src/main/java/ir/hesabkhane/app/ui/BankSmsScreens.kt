@@ -231,10 +231,10 @@ fun BankSmsAssistantScreen(
                     color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
             }
             items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
-                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer),shape=RoundedCornerShape(16.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text(MoneyFormat.formatTomanWithWords(pair.amountToman),
-                            fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.secondary)
+                            fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                         val source=bankLinks.firstOrNull{it.id==pair.sourceBankAccountId}?.accountTitle ?: "مبدأ"
                         val destination=bankLinks.firstOrNull{it.id==pair.destinationBankAccountId}?.accountTitle ?: "مقصد"
                         Text("از " + source + " به " + destination,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurface)
