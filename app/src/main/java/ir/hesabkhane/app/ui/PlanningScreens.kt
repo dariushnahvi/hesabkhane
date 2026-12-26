@@ -42,7 +42,15 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("بودجه‌بندی ماهانه",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
-            Text("هزینهٔ این ماه: ${MoneyFormat.formatTomanWithWords(spentRows.sumOf{it.amount})}",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("هزینهٔ این ماه: ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedMoneyText(
+                    value = spentRows.sumOf { it.amount },
+                    includeWords = true,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف بودجهٔ دسته‌بندی")}
         }
         if(budgets.isEmpty()) item { Text("هنوز بودجه‌ای تعریف نشده است. برای هر دسته‌بندی سقف هزینه تعیین کن.",modifier=Modifier.padding(18.dp)) }
@@ -56,8 +64,30 @@ fun BudgetsScreen(budgets:List<CategoryBudget>,entries:List<FinanceEntry>,onAdd:
                         Text(budget.category,fontWeight=FontWeight.Bold)
                         Text(if(ratio>=1)"عبور از سقف" else if(ratio>=.8)"نزدیک سقف" else "در محدوده",color=tone,fontSize=11.sp)
                     }
-                    Text("${MoneyFormat.formatTomanWithWords(spent)} از ${MoneyFormat.formatTomanWithWords(budget.monthlyLimit)}",fontSize=12.sp)
-                    LinearProgressIndicator(progress={ratio.toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=tone)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AnimatedMoneyText(
+                            value = spent,
+                            includeWords = true,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text("از سقف", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AnimatedMoneyText(
+                            value = budget.monthlyLimit,
+                            includeWords = true,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    AnimatedProgressIndicator(
+                        progress = ratio.toFloat().coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        color = tone
+                    )
                     if(ratio>=.8) Text(if(ratio>=1)"${MoneyFormat.formatTomanWithWords(spent-budget.monthlyLimit)} بیشتر از بودجه خرج شده."
                         else "${MoneyFormat.formatTomanWithWords(budget.monthlyLimit-spent)} تا سقف باقی مانده.",color=tone,fontSize=11.sp)
                     Row { TextButton(onClick={onEdit(budget)}){Text("ویرایش")};TextButton(onClick={onDelete(budget)}){Text("حذف",color=MaterialTheme.colorScheme.error)} }
@@ -109,11 +139,42 @@ fun CashflowScreen(entries:List<FinanceEntry>) {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text(month.first,fontWeight=FontWeight.Bold)
-                    Text("درآمد: ${MoneyFormat.formatTomanWithWords(month.second)}",color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.second.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary)
-                    Text("هزینه: ${MoneyFormat.formatTomanWithWords(month.third)}",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-                    LinearProgressIndicator(progress={month.third.toFloat()/maximum},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.error)
-                    Text("خالص: ${MoneyFormat.formatTomanWithWords(month.second-month.third)}",fontWeight=FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("درآمد: ", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                        AnimatedMoneyText(
+                            value = month.second,
+                            includeWords = true,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    AnimatedProgressIndicator(
+                        progress = month.second.toFloat() / maximum,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("هزینه: ", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        AnimatedMoneyText(
+                            value = month.third,
+                            includeWords = true,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    AnimatedProgressIndicator(
+                        progress = month.third.toFloat() / maximum,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("خالص: ", fontWeight = FontWeight.SemiBold)
+                        AnimatedMoneyText(
+                            value = month.second - month.third,
+                            includeWords = true,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
                 }
             }
         }
