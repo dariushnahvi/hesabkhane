@@ -85,7 +85,7 @@ fun RecurringScreen(
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(rule.title,fontWeight=FontWeight.Bold)
                         Text(if(!rule.active)"متوقف" else if(due)"سررسید شده" else "فعال",
-                            color=if(!rule.active)MaterialTheme.colorScheme.onSurfaceVariant else if(due)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,fontSize=11.sp)
+                            color=if(!rule.active)MaterialTheme.colorScheme.onSurfaceVariant else if(due)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,fontSize=11.sp)
                     }
                     Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Text("${MoneyFormat.formatTomanWithWords(rule.amount)}",fontWeight=FontWeight.SemiBold)
