@@ -62,10 +62,6 @@ import ir.hesabkhane.app.data.RecurringTransaction
 import ir.hesabkhane.app.data.UserSettings
 import java.util.Calendar
 
-private val RoutineGreen=Color(0xFF176B55)
-private val RoutineRed=Color(0xFFC34A4A)
-private val RoutineMuted=Color(0xFF738079)
-
 @Composable
 fun RecurringScreen(
     rules:List<RecurringTransaction>,
@@ -78,10 +74,10 @@ fun RecurringScreen(
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
             Text("تراکنش‌های تکرارشونده",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
-            Text("ثبت خودکار انجام نمی‌شود؛ هر نوبت سررسیدشده را خودت تأیید می‌کنی.",color=RoutineMuted,fontSize=11.sp)
+            Text("ثبت خودکار انجام نمی‌شود؛ هر نوبت سررسیدشده را خودت تأیید می‌کنی.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ تعریف تراکنش تکرارشونده")}
         }
-        if(rules.isEmpty()) item { Text("هنوز قاعده‌ای ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
+        if(rules.isEmpty()) item { Text("هنوز قاعده‌ای ثبت نشده است.",modifier=Modifier.padding(18.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
         items(rules,key={it.id}) { rule ->
             val due=rule.nextDueAt<=System.currentTimeMillis()
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
@@ -89,16 +85,16 @@ fun RecurringScreen(
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(rule.title,fontWeight=FontWeight.Bold)
                         Text(if(!rule.active)"متوقف" else if(due)"سررسید شده" else "فعال",
-                            color=if(!rule.active)RoutineMuted else if(due)RoutineRed else RoutineGreen,fontSize=11.sp)
+                            color=if(!rule.active)MaterialTheme.colorScheme.onSurfaceVariant else if(due)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,fontSize=11.sp)
                     }
-                    Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=RoutineMuted,fontSize=11.sp)
+                    Text("${if(rule.isIncome)"درآمد" else "هزینه"} · ${rule.category} · هر ${rule.intervalDays} روز",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Text("${MoneyFormat.formatTomanWithWords(rule.amount)}",fontWeight=FontWeight.SemiBold)
-                    Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=RoutineMuted,fontSize=11.sp)
+                    Text("سررسید بعدی: ${ir.hesabkhane.app.data.DateDisplay.format(rule.nextDueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         OutlinedButton(onClick={onRegister(rule)},enabled=rule.active&&due){Text("ثبت این نوبت")}
                         TextButton(onClick={onEdit(rule)}){Text("ویرایش")}
                         TextButton(onClick={onToggle(rule)}){Text(if(rule.active)"توقف" else "فعال‌سازی")}
-                        TextButton(onClick={onDelete(rule)}){Text("حذف",color=RoutineRed)}
+                        TextButton(onClick={onDelete(rule)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
@@ -140,7 +136,7 @@ fun RecurringDialog(
                 OutlinedTextField(amount,{amount=it},label={Text("مبلغ به ${MoneyFormat.currencyLabel()}")},singleLine=true,
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                 OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
-                Text("دسته‌های موجود: ${categories.distinct().take(6).joinToString("، ")}",fontSize=10.sp,color=RoutineMuted)
+                Text("دسته‌های موجود: ${categories.distinct().take(6).joinToString("، ")}",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(interval,{interval=it},label={Text("فاصلهٔ تکرار به روز (۱ تا ۳۶۵)")},singleLine=true,
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                 OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()) {
@@ -182,7 +178,7 @@ fun BillsScreen(
             Text("قبض‌ها و بدهی‌ها",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
             Button(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Text("＋ یادآور جدید")}
         }
-        if(bills.isEmpty()) item { Text("یادآوری ثبت نشده است.",modifier=Modifier.padding(18.dp),color=RoutineMuted) }
+        if(bills.isEmpty()) item { Text("یادآوری ثبت نشده است.",modifier=Modifier.padding(18.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
         items(bills.sortedBy{it.dueAt},key={it.id}) { bill ->
             val late=!bill.paid&&bill.dueAt<System.currentTimeMillis()
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
@@ -190,17 +186,17 @@ fun BillsScreen(
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(bill.title,fontWeight=FontWeight.Bold)
                         Text(if(bill.paid)"پرداخت شده" else if(late)"سررسید گذشته" else "در انتظار",
-                            color=if(bill.paid)RoutineGreen else if(late)RoutineRed else RoutineMuted,fontSize=11.sp)
+                            color=if(bill.paid)MaterialTheme.colorScheme.secondary else if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
                     }
                     Text("${MoneyFormat.formatTomanWithWords(bill.amount)} · ${accounts.firstOrNull{it.id==bill.accountId}?.name?: "حساب نامشخص"}",
                         fontSize=12.sp)
-                    Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=RoutineMuted,fontSize=11.sp)
-                    if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=RoutineMuted,fontSize=10.sp)
+                    Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(bill.dueAt)}",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+                    if(bill.repeatMonthly) Text("تکرار ماهانه فعال است.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                         OutlinedButton(onClick={onPay(bill)},enabled=!bill.paid){Text("ثبت پرداخت")}
                         TextButton(onClick={onSnooze(bill)},enabled=!bill.paid){Text("تعویق یک‌روزه")}
                         TextButton(onClick={onEdit(bill)}){Text("ویرایش")}
-                        TextButton(onClick={onDelete(bill)}){Text("حذف",color=RoutineRed)}
+                        TextButton(onClick={onDelete(bill)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
@@ -231,7 +227,7 @@ fun BillDialog(
             OutlinedTextField(amount,{amount=it},label={Text("مبلغ تقریبی به ${MoneyFormat.currencyLabel()}")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(category,{category=it},label={Text("دسته‌بندی")},singleLine=true)
-            Text("دسته‌ها: ${categories.distinct().take(5).joinToString("، ")}",fontSize=10.sp,color=RoutineMuted)
+            Text("دسته‌ها: ${categories.distinct().take(5).joinToString("، ")}",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick={showDate=true},modifier=Modifier.fillMaxWidth()){
                 Text("سررسید: ${ir.hesabkhane.app.data.DateDisplay.format(dueAt)}")
             }
@@ -264,12 +260,12 @@ fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(Stri
             Button(onClick={if(newCategory.isNotBlank()) {onAdd(newCategory.trim());newCategory=""}},
                 enabled=newCategory.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن دسته‌بندی")}
         }
-        if(categories.isEmpty()) item { Text("هنوز دسته‌بندی سفارشی وجود ندارد.",color=RoutineMuted,modifier=Modifier.padding(12.dp)) }
+        if(categories.isEmpty()) item { Text("هنوز دسته‌بندی سفارشی وجود ندارد.",color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(12.dp)) }
         items(categories.distinct(),key={it}) { category ->
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(category,fontWeight=FontWeight.Medium)
-                    TextButton(onClick={onDelete(category)}){Text("حذف",color=RoutineRed)}
+                    TextButton(onClick={onDelete(category)}){Text("حذف",color=MaterialTheme.colorScheme.error)}
                 }
             }
         }
@@ -284,6 +280,7 @@ fun SettingsScreen(
     onCurrency:(String)->Unit,
     onCalendar:(Boolean)->Unit,
     onHideAmounts:(Boolean)->Unit,
+    onThemeMode:(String)->Unit,
     onReminders:()->Unit,
     onSetPin:()->Unit,
     onRemovePin:()->Unit,
@@ -299,7 +296,7 @@ fun SettingsScreen(
         item {
             Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text("تنظیمات",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
-                Text("حساب‌خانه · نسخهٔ ۱٫۵٫۰",fontSize=11.sp,color=RoutineMuted)
+                Text("حساب‌خانه · نسخهٔ ۱٫۶٫۰",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -307,7 +304,7 @@ fun SettingsScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("فضای خانوادگی",fontWeight=FontWeight.Bold)
                     Text("نام این دفتر مشترک فقط روی همین دستگاه ذخیره می‌شود؛ حساب‌های جداگانه یا همگام‌سازی ابری ایجاد نمی‌کند.",
-                        fontSize=10.sp,color=RoutineMuted)
+                        fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         value=familyName,
                         onValueChange={familyName=it.take(48)},
@@ -324,6 +321,24 @@ fun SettingsScreen(
             }
         }
         item {
+            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
+                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    Text("ظاهر برنامه",fontWeight=FontWeight.Bold)
+                    Text("حالت نمایش حساب‌خانه را مستقل از تنظیمات ظاهری گوشی انتخاب کن.",
+                        fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        listOf("system" to "سیستم","light" to "روشن","dark" to "تاریک").forEach { (mode,label) ->
+                            if(settings.themeMode==mode) {
+                                Button(onClick={onThemeMode(mode)},modifier=Modifier.weight(1f)){Text(label,fontSize=11.sp)}
+                            } else {
+                                OutlinedButton(onClick={onThemeMode(mode)},modifier=Modifier.weight(1f)){Text(label,fontSize=11.sp)}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("واحد پول",fontWeight=FontWeight.Bold)
@@ -334,11 +349,11 @@ fun SettingsScreen(
                         else OutlinedButton(onClick={onCurrency("rial")},modifier=Modifier.weight(1f)){Text("ریال")}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)){Text("نمایش تقویم شمسی",fontWeight=FontWeight.Medium);Text("خاموش: تقویم میلادی",fontSize=10.sp,color=RoutineMuted)}
+                        Column(Modifier.weight(1f)){Text("نمایش تقویم شمسی",fontWeight=FontWeight.Medium);Text("خاموش: تقویم میلادی",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                         Switch(checked=settings.usePersianCalendar,onCheckedChange=onCalendar)
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)){Text("پنهان‌کردن مبلغ‌ها",fontWeight=FontWeight.Medium);Text("مبالغ به‌صورت نقطه نمایش داده می‌شوند",fontSize=10.sp,color=RoutineMuted)}
+                        Column(Modifier.weight(1f)){Text("پنهان‌کردن مبلغ‌ها",fontWeight=FontWeight.Medium);Text("مبالغ به‌صورت نقطه نمایش داده می‌شوند",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                         Switch(checked=settings.hideAmounts,onCheckedChange=onHideAmounts)
                     }
                 }
@@ -348,7 +363,7 @@ fun SettingsScreen(
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("اعلان‌ها",fontWeight=FontWeight.Bold)
-                    Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=RoutineMuted)
+                    Text(if(remindersEnabled)"اعلان‌های سررسید فعال‌اند." else "برای یادآور اقساط و قبض اجازهٔ اعلان لازم است.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth()){Text(if(remindersEnabled)"به‌روزرسانی وضعیت اعلان‌ها" else "فعال‌سازی اعلان‌ها")}
                 }
             }
@@ -358,7 +373,7 @@ fun SettingsScreen(
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("حریم خصوصی",fontWeight=FontWeight.Bold)
                     Text("اطلاعات مالی روی همین دستگاه ذخیره می‌شوند. همگام‌سازی ابری فعال نیست؛ فایل CSV رمزگذاری نمی‌شود.",
-                        fontSize=11.sp,color=RoutineMuted)
+                        fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(
                         onClick={uriHandler.openUri("https://github.com/dariushnahvi/hesabkhane/blob/main/PRIVACY_POLICY.md")},
                         modifier=Modifier.fillMaxWidth()
@@ -370,7 +385,7 @@ fun SettingsScreen(
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("قفل برنامه",fontWeight=FontWeight.Bold)
-                    Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=RoutineMuted)
+                    Text(if(pinEnabled)"قفل PIN فعال است." else "برای بازکردن برنامه می‌توان PIN تعیین کرد.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick=onSetPin,modifier=Modifier.fillMaxWidth()){Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")}
                     if(pinEnabled) OutlinedButton(onClick=onRemovePin,modifier=Modifier.fillMaxWidth()){Text("غیرفعال‌کردن PIN")}
                     if(pinEnabled) OutlinedButton(onClick=onLockNow,modifier=Modifier.fillMaxWidth()){Text("قفل‌کردن همین حالا")}
@@ -381,7 +396,7 @@ fun SettingsScreen(
                                 Text(
                                     if(fingerprintAvailable) "برای ورود سریع؛ PIN همیشه جایگزین آن است."
                                     else "نیازمند Android 9 به بالا و اثر انگشت ثبت‌شده است.",
-                                    fontSize=10.sp,color=RoutineMuted
+                                    fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Switch(
@@ -392,7 +407,7 @@ fun SettingsScreen(
                         }
                     }
                     Text("PIN فراموش‌شده از داخل برنامه قابل بازیابی نیست. فایل پشتیبان رمزگذاری‌شده را نگه دار؛ برای بازیابی پس از پاک‌کردن داده‌های برنامه، رمز پشتیبان لازم است.",
-                        fontSize=10.sp,color=RoutineMuted)
+                        fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -408,7 +423,7 @@ fun PinSetupDialog(pinEnabled:Boolean,error:String?=null,onDismiss:()->Unit,onSa
     val currentNormalized=MoneyFormat.normalizeDigits(current)
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(pinEnabled)"تغییر PIN" else "تنظیم PIN")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
+            if(error!=null) Text(error,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
             if(pinEnabled) OutlinedTextField(current,{current=it},label={Text("PIN فعلی")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(pin,{pin=it},label={Text("PIN جدید (۶ تا ۱۲ رقم)")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             OutlinedTextField(repeat,{repeat=it},label={Text("تکرار PIN جدید")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
@@ -425,7 +440,7 @@ fun PinUnlockDialog(error:String?=null,onUnlock:(String)->Unit) {
     AlertDialog(onDismissRequest={},title={Text("قفل حساب‌خانه")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("برای مشاهدهٔ اطلاعات مالی، PIN را وارد کن.")
-            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
+            if(error!=null) Text(error,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
             OutlinedTextField(pin,{pin=it},label={Text("PIN")},singleLine=true,
                 visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
         }},
@@ -453,7 +468,7 @@ fun PinVerifyDialog(error:String?=null,onDismiss:()->Unit,onVerify:(String)->Uni
     var pin by rememberSaveable{mutableStateOf("")}
     AlertDialog(onDismissRequest=onDismiss,title={Text("تأیید PIN فعلی")},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp)
+            if(error!=null) Text(error,color=MaterialTheme.colorScheme.error,fontSize=11.sp)
             OutlinedTextField(pin,{pin=it},label={Text("PIN فعلی")},singleLine=true,
                 visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
         }},
@@ -470,7 +485,8 @@ fun WelcomeLoginScreen(
     onSetupPin:()->Unit,
     familyName:String="خانوادهٔ ما",
     biometricEnabled:Boolean=false,
-    onBiometricUnlock:()->Unit={}
+    onBiometricUnlock:()->Unit={},
+    themeMode:String=HesabKhaneThemeMode.SYSTEM
 ) {
     var pin by rememberSaveable { mutableStateOf("") }
     var showPinEntry by rememberSaveable { mutableStateOf(!biometricEnabled) }
@@ -484,17 +500,8 @@ fun WelcomeLoginScreen(
                 ?.let { bitmap -> BitmapPainter(bitmap) }
         }.getOrNull()
     }
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        androidx.compose.material3.MaterialTheme(
-            colorScheme=if (dark) androidx.compose.material3.darkColorScheme(
-                primary=Color(0xFF8BC9AE), onPrimary=Color(0xFF10251E),
-                background=Color(0xFF101F1B), surface=Color(0xFF1C3029), onSurface=Color(0xFFEAF2ED)
-            ) else androidx.compose.material3.lightColorScheme(
-                primary=Color(0xFF174F45), onPrimary=Color.White,
-                background=Color(0xFFF6F4ED), surface=Color.White, onSurface=Color(0xFF1D302A)
-            )
-        ) {
+    HesabKhaneTheme(themeMode) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
                 modifier=Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background),
                 horizontalAlignment=Alignment.CenterHorizontally
@@ -551,9 +558,9 @@ fun WelcomeLoginScreen(
                                 verticalArrangement=Arrangement.spacedBy(11.dp)
                             ) {
                                 Text("خوش آمدید",fontSize=21.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
-                                Text("فضای خانوادگی: " + familyName,fontSize=12.sp,color=RoutineMuted)
+                                Text("فضای خانوادگی: " + familyName,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("اطلاعات مالی شما روی همین دستگاه نگه‌داری می‌شود.",
-                                    fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center)
+                                    fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
                                 androidx.compose.material3.HorizontalDivider(
                                     modifier=Modifier.fillMaxWidth(.32f),
                                     color=Color(0xFFB7CFBE),
@@ -571,7 +578,7 @@ fun WelcomeLoginScreen(
                                             Text(if(showPinEntry) "بستن ورود با PIN" else "ورود با PIN")
                                         }
                                     } else {
-                                        Text("برای ورود امن، PIN خود را وارد کنید.",fontSize=12.sp,color=RoutineMuted)
+                                        Text("برای ورود امن، PIN خود را وارد کنید.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (showPinEntry || !biometricEnabled) {
                                         OutlinedTextField(
@@ -591,11 +598,11 @@ fun WelcomeLoginScreen(
                                             modifier=Modifier.fillMaxWidth()
                                         ) { Text("ورود امن به حساب‌خانه") }
                                     }
-                                    if(error!=null) Text(error,color=RoutineRed,fontSize=11.sp,textAlign=TextAlign.Center)
+                                    if(error!=null) Text(error,color=MaterialTheme.colorScheme.error,fontSize=11.sp,textAlign=TextAlign.Center)
                                 } else {
                                     Text(
                                         "برای فعال‌شدن ورود با اثر انگشت، ابتدا یک PIN پشتیبان بسازید.",
-                                        fontSize=12.sp,color=RoutineMuted,textAlign=TextAlign.Center
+                                        fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center
                                     )
                                     Button(onClick=onSetupPin,modifier=Modifier.fillMaxWidth()) {
                                         Text("راه‌اندازی قفل امن")
@@ -607,7 +614,7 @@ fun WelcomeLoginScreen(
                     item {
                         Text(
                             "اثر انگشت توسط اندروید بررسی می‌شود؛ حساب‌خانه تصویر یا دادهٔ اثر انگشت شما را دریافت نمی‌کند.",
-                            color=RoutineMuted,fontSize=10.sp,textAlign=TextAlign.Center,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,textAlign=TextAlign.Center,
                             modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp)
                         )
                     }
