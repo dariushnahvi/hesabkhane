@@ -345,7 +345,7 @@ fun BankSmsAssistantScreen(
 private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
     Card(modifier,colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            Text(value.toString(),fontSize=18.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.secondary)
+            Text(value.toString(),fontSize=18.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
             Text(label,fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -355,7 +355,7 @@ private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
 private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     val color=when(record.status) {
-        BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.secondary
+        BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.primary
         BankSmsStatus.SUSPICIOUS->MaterialTheme.colorScheme.error
         BankSmsStatus.IGNORED->MaterialTheme.colorScheme.onSurfaceVariant
         BankSmsStatus.PENDING->MaterialTheme.colorScheme.tertiary
@@ -369,7 +369,7 @@ private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()
             Text(record.kind.label() + " · فرستنده: " + record.sender,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             record.amount?.let { rawAmount ->
                 Text(MoneyFormat.formatRawAmountWithWords(rawAmount, record.amountUnit.label()),
-                    fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.secondary,fontSize=14.sp)
+                    fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,fontSize=14.sp)
             }
             Text(record.rawText.ifBlank { record.note },fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines=if(expanded) 30 else 2,overflow=TextOverflow.Ellipsis)
@@ -406,7 +406,7 @@ private fun BankReconciliationCard(
             }
             if(difference!=null) {
                 Text("اختلاف: " + MoneyFormat.formatTomanWithWords(difference),
-                    color=if(difference==0L)MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                    color=if(difference==0L)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,fontWeight=FontWeight.Bold,fontSize=12.sp)
                 Text("آخرین به‌روزرسانی: " + (link.lastReconciledAt?.let(DateDisplay::format) ?: "نامشخص"),
                     color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
                 if(difference!=0L) OutlinedButton(onClick=onAdjust,modifier=Modifier.fillMaxWidth()) {
@@ -532,7 +532,7 @@ private fun BankSmsReviewDialog(
             Text(record.bankName + " · " + record.kind.label(),fontWeight=FontWeight.Bold)
             Text(record.rawText.ifBlank{record.note},fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("سطح اطمینان: " + record.confidence.label(),fontSize=10.sp,
-                color=if(record.confidence==BankSmsConfidence.HIGH)MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary)
+                color=if(record.confidence==BankSmsConfidence.HIGH)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
             val hasBalance=record.reportedBalance!=null||record.availableBalance!=null||record.blockedBalance!=null
             if(record.amount!=null) {
                 Text("مبلغ استخراج‌شده: " + MoneyFormat.formatTomanWithWords(amountInToman ?: record.amount),fontWeight=FontWeight.Bold)
