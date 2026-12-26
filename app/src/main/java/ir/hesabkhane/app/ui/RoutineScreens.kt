@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -488,7 +487,6 @@ fun WelcomeLoginScreen(
 ) {
     var pin by rememberSaveable { mutableStateOf("") }
     var showPinEntry by rememberSaveable { mutableStateOf(!biometricEnabled) }
-    val context = LocalContext.current
     // Load the packaged welcome image through Compose's resource painter.
     // This keeps Android resource resolution in the same rendering path as the Image composable.
     val loginPortrait = painterResource(id = R.drawable.login_portrait)
