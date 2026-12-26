@@ -1318,15 +1318,26 @@ fun HesabKhaneApp(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
                     val primaryTabs = listOf(Screen.HOME, Screen.TRANSACTIONS, Screen.ACCOUNTS, Screen.MORE)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
+                    ) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
                                 selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name, Screen.BACKUP.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
-                                icon = { Text(screen.mark, fontSize = 18.sp) },
-                                label = { Text(screen.title, style = MaterialTheme.typography.labelSmall) }
+                                icon = { Text(screen.mark, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                                label = { Text(screen.title, style = MaterialTheme.typography.labelSmall) },
+                                alwaysShowLabel = true,
+                                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             )
                         }
                     }
