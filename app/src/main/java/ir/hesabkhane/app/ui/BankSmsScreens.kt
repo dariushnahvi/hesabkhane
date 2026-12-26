@@ -735,6 +735,7 @@ private fun BankCardDialog(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun BankSmsReviewDialog(
     record:BankSmsRecord,
     links:List<BankAccountLink>,
@@ -786,7 +787,11 @@ private fun BankSmsReviewDialog(
     val selectedFinance = selectedLink?.let { selected -> financeAccounts.firstOrNull { it.id == selected.financeAccountId } }
     val matchingLinks = if (selectedBankId.isBlank()) emptyList() else links.filter { it.bankId == selectedBankId }
     val wallets = financeAccounts.filter { it.type == "cash" || it.type == "wallet" }
-    val hasBalance = record.reportedBalance != null || record.availableBalance != null || record.blockedBalance != null
+    val balanceValues = listOfNotNull(record.reportedBalance, record.availableBalance, record.blockedBalance)
+    val convertedBalanceValues = balanceValues.map { BankSmsParser.toToman(it, unit) }
+    val hasConvertibleBalance = convertedBalanceValues.any { it != null }
+    val hasUnconvertibleBalance = convertedBalanceValues.any { it == null }
+    val hasBalance = balanceValues.isNotEmpty()
     val amountInToman = record.amount?.let { BankSmsParser.toToman(it, unit) }
     val blockedKinds = record.kind in setOf(
         BankSmsKind.FAILED, BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL,
@@ -796,7 +801,8 @@ private fun BankSmsReviewDialog(
     val needsExternalConfirmation = record.kind == BankSmsKind.TRANSFER_OUT || record.kind == BankSmsKind.TRANSFER_IN
     val isRegistered = record.status == BankSmsStatus.REGISTERED
     val hasValidAmount = amountInToman != null && amountInToman > 0L
-    val canUpdateBalance = hasBalance && selectedLink != null && unit != BankSmsUnit.UNKNOWN && !isRegistered
+    val canUpdateBalance = hasBalance && hasConvertibleBalance && selectedLink != null &&
+        unit != BankSmsUnit.UNKNOWN && !isRegistered
     val canRegister = !isRegistered && !blockedKinds && !isRefundOrReversal && hasValidAmount &&
         selectedLink != null && (!needsExternalConfirmation || externalTransfer) &&
         (record.kind != BankSmsKind.ATM_WITHDRAWAL || !atmToWallet || wallets.any { it.id == destinationId })
@@ -938,9 +944,15 @@ private fun BankSmsReviewDialog(
                         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("این ارقام از مبلغ خود تراکنش جدا هستند و فقط با انتخاب عملیات موجودی ذخیره می‌شوند.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            record.reportedBalance?.let { ReviewAmountRow("موجودی کل", BankSmsParser.toToman(it, unit)) }
-                            record.availableBalance?.let { ReviewAmountRow("موجودی قابل برداشت", BankSmsParser.toToman(it, unit)) }
-                            record.blockedBalance?.let { ReviewAmountRow("موجودی مسدود", BankSmsParser.toToman(it, unit)) }
+                            record.reportedBalance?.let { ReviewAmountRow("موجودی کل", it, unit) }
+                            record.availableBalance?.let { ReviewAmountRow("موجودی قابل برداشت", it, unit) }
+                            record.blockedBalance?.let { ReviewAmountRow("موجودی مسدود", it, unit) }
+                            if (unit != BankSmsUnit.UNKNOWN && hasUnconvertibleBalance) {
+                                ReviewInlineNotice(
+                                    "بعضی ارقام موجودی با واحد انتخاب‌شده قابل تبدیل دقیق نیستند؛ فقط مقادیر قابل تبدیل ذخیره می‌شوند.",
+                                    true
+                                )
+                            }
                         }
                     }
                 }
@@ -1229,6 +1241,8 @@ private fun BankSmsReviewDialog(
                         blockedKinds && record.kind != BankSmsKind.BALANCE -> "این نوع پیامک تراکنش مالی قابل ثبت ندارد."
                         record.kind == BankSmsKind.BALANCE && !hasBalance -> "موجودی قابل استفاده‌ای در پیامک پیدا نشد."
                         (record.amount != null || hasBalance) && unit == BankSmsUnit.UNKNOWN -> "برای ادامه، واحد پول را مشخص کن."
+                        hasBalance && unit != BankSmsUnit.UNKNOWN && !hasConvertibleBalance ->
+                            "هیچ‌یک از ارقام موجودی با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
                         record.amount != null && amountInToman == null -> "مبلغ با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
                         record.amount == null && !hasBalance && !blockedKinds && !isRefundOrReversal ->
                             "مبلغ تراکنش در پیامک پیدا نشد؛ این پیامک را ثبت نکن و متن اصلی را بررسی کن."
@@ -1299,12 +1313,14 @@ private fun ReviewInlineNotice(value:String,isWarning:Boolean) {
 }
 
 @Composable
-private fun ReviewAmountRow(label:String,valueInToman:Long?) {
+private fun ReviewAmountRow(label:String,rawAmount:Long,unit:BankSmsUnit) {
+    val valueInToman = BankSmsParser.toToman(rawAmount, unit)
+    val displayValue = valueInToman?.let { MoneyFormat.formatTomanWithWords(it) }
+        ?: if (unit == BankSmsUnit.UNKNOWN) "واحد پول را تأیید کن" else "با واحد انتخابی قابل تبدیل دقیق نیست"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Text(valueInToman?.let { MoneyFormat.formatTomanWithWords(it) } ?: "واحد پول را تأیید کن",
-            color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+        Text(displayValue, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.bodySmall)
     }
 }
