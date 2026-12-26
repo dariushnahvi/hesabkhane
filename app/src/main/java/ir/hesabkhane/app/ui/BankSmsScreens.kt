@@ -1,6 +1,7 @@
 package ir.hesabkhane.app.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,11 @@ fun BankSmsAssistantScreen(
     var bankFilter by rememberSaveable { mutableStateOf("ALL") }
     var minAmountText by rememberSaveable { mutableStateOf("") }
     var maxAmountText by rememberSaveable { mutableStateOf("") }
+    var importExpanded by rememberSaveable { mutableStateOf(false) }
+    var bankManagementExpanded by rememberSaveable { mutableStateOf(false) }
+    var reconciliationExpanded by rememberSaveable { mutableStateOf(false) }
+    var balanceHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var transferPairsExpanded by rememberSaveable { mutableStateOf(false) }
     val bankOptions = records.map { it.bankName }.distinct().sorted()
     val statusRecords=when(statusFilter) {
         "PENDING" -> records.filter{it.status==BankSmsStatus.PENDING}
@@ -115,6 +121,10 @@ fun BankSmsAssistantScreen(
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val registered=records.count { it.status==BankSmsStatus.REGISTERED }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
+    val financialDetected=records.count { it.kind !in setOf(BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE) }
+    val needsReview=pending+suspicious
+    val hasActiveFilters=searchQuery.isNotBlank() || bankFilter!="ALL" || kindFilter!="ALL" ||
+        statusFilter!="ALL" || minAmountText.isNotBlank() || maxAmountText.isNotBlank()
     val pairs=remember(records,bankLinks,cards) {
         TransactionReconciliationEngine.findInternalTransferPairs(records,bankLinks,cards)
     }
@@ -125,77 +135,132 @@ fun BankSmsAssistantScreen(
         verticalArrangement=Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text("دستیار پیامک‌های بانکی",fontSize=19.sp,fontWeight=FontWeight.Bold,
-                modifier=Modifier.padding(vertical=7.dp))
-            Text("پردازش پیامک روی همین گوشی انجام می‌شود. هیچ تراکنشی بدون تأیید تو وارد دفتر نمی‌شود.",
-                fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()) {
-                SmsStat("همه",records.size,Modifier.weight(1f))
-                SmsStat("در انتظار",pending,Modifier.weight(1f))
-                SmsStat("ثبت‌شده",registered,Modifier.weight(1f))
-                SmsStat("مشکوک",suspicious,Modifier.weight(1f))
-            }
-        }
-        item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("ورود پیامک",fontWeight=FontWeight.Bold)
-                    Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-                    Button(onClick=onScanInbox,enabled=readPermission,modifier=Modifier.fillMaxWidth()) {
-                        Text(if(readPermission)"بررسی ۵۰۰ پیامک اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
+            Card(
+                colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),
+                shape=RoundedCornerShape(24.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    horizontalArrangement=Arrangement.spacedBy(12.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("مرکز پیامک‌های بانکی",fontWeight=FontWeight.Bold,
+                            style=MaterialTheme.typography.titleLarge,
+                            color=MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("مدیریت و بررسی پیامک‌های مالی در یک نگاه",
+                            color=MaterialTheme.colorScheme.onPrimaryContainer,
+                            style=MaterialTheme.typography.bodySmall)
+                        Text("پردازش روی همین گوشی انجام می‌شود؛ ثبت مالی فقط با تأیید تو.",
+                            color=MaterialTheme.colorScheme.primary,fontSize=10.sp,fontWeight=FontWeight.Medium)
                     }
-                    Text("فقط پیامک‌های دارای ساختار بانکی به فهرست دستیار اضافه می‌شوند؛ پیام‌های شخصی، تبلیغاتی و رمزهای یک‌بارمصرف کنار گذاشته می‌شوند.",
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                    OutlinedButton(onClick=onSmartCleanup,modifier=Modifier.fillMaxWidth()) {
-                        Text("بازبینی هوشمند پیامک‌های مشکوک قبلی")
-                    }
-                    Text(
-                        if(liveReceiveEnabled && receivePermission) "دریافت پیامک جدید فعال است."
-                        else "دریافت مستقیم SMS اختیاری و وابسته به مجوزهای محدودشده و تأیید سیاست فروشگاه است.",
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
-                    )
-                    OutlinedButton(onClick=onRequestSmsPermissions,modifier=Modifier.fillMaxWidth()) {
-                        Text(if(readPermission||receivePermission)"مدیریت دسترسی پیامک" else "فعال‌سازی اختیاری دریافت مستقیم")
+                    Surface(
+                        color=MaterialTheme.colorScheme.surface.copy(alpha=0.72f),
+                        shape=RoundedCornerShape(18.dp)
+                    ) {
+                        Text("SMS",modifier=Modifier.padding(horizontal=12.dp,vertical=15.dp),
+                            color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.ExtraBold,fontSize=16.sp)
                     }
                 }
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("مدیریت بانک، حساب و کارت",fontWeight=FontWeight.Bold)
-                    Text("هر کارت به یک حساب واقعی متصل می‌شود. چند کارت برای یک حساب، موجودی مستقل و تکراری ایجاد نمی‌کنند.",
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Button(onClick={showBankDialog=true},modifier=Modifier.weight(1f)){Text("افزودن بانک")}
-                        OutlinedButton(onClick={showLinkDialog=true},modifier=Modifier.weight(1f)){Text("اتصال حساب")}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
+                SmsStat("کل پیامک‌ها",records.size,"▤",Modifier.weight(1f))
+                SmsStat("مالی شناسایی‌شده",financialDetected,"↙",Modifier.weight(1f))
+                SmsStat("نیازمند بررسی",needsReview,"!",Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().animateContentSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { importExpanded=!importExpanded },
+                        verticalAlignment=Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            Text("ورود و دریافت پیامک",fontWeight=FontWeight.Bold)
+                            Text(
+                                if(liveReceiveEnabled && receivePermission) "دریافت مستقیم فعال است"
+                                else "اشتراک‌گذاری پیامک بدون مجوز صندوق ورودی",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+                            )
+                        }
+                        Text(if(importExpanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.primary,fontSize=22.sp)
                     }
-                    OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
-                        enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
-                    Text("بانک‌ها: " + banks.size + " · حساب‌های متصل: " + bankLinks.size + " · کارت‌ها: " + cards.size,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
-                    cards.forEach { card ->
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                                Text(card.cardTitle + " · " + card.maskedCardNumber,fontSize=11.sp,fontWeight=FontWeight.Medium)
-                                Text((bankLinks.firstOrNull{it.id==card.bankAccountId}?.accountTitle ?: "حساب نامشخص") +
-                                    if(card.active) " · فعال" else " · غیرفعال",
-                                    fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(importExpanded) {
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("روش پیشنهادی: پیامک بانک را در برنامهٔ پیامک گوشی انتخاب و از گزینهٔ اشتراک‌گذاری برای حساب‌خانه ارسال کن. این روش به مجوز خواندن پیامک نیاز ندارد.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+                            Button(onClick=onScanInbox,enabled=readPermission,modifier=Modifier.fillMaxWidth()) {
+                                Text(if(readPermission)"بررسی ۵۰۰ پیامک اخیر صندوق ورودی" else "خواندن صندوق ورودی فعال نیست")
                             }
-                            TextButton(onClick={editingCard=card;showCardDialog=true}){Text("ویرایش",fontSize=10.sp)}
-                            TextButton(onClick={onToggleCard(card)}){Text(if(card.active)"غیرفعال" else "فعال",fontSize=10.sp)}
+                            Text("فقط پیامک‌های دارای ساختار بانکی به فهرست دستیار اضافه می‌شوند؛ پیام‌های شخصی، تبلیغاتی و رمزهای یک‌بارمصرف کنار گذاشته می‌شوند.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                            OutlinedButton(onClick=onSmartCleanup,modifier=Modifier.fillMaxWidth()) {
+                                Text("بازبینی هوشمند پیامک‌های مشکوک قبلی")
+                            }
+                            Text(
+                                if(liveReceiveEnabled && receivePermission) "دریافت پیامک جدید فعال است."
+                                else "دریافت مستقیم SMS اختیاری و وابسته به مجوزهای محدودشده و تأیید سیاست فروشگاه است.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp
+                            )
+                            OutlinedButton(onClick=onRequestSmsPermissions,modifier=Modifier.fillMaxWidth()) {
+                                Text(if(readPermission||receivePermission)"مدیریت دسترسی پیامک" else "فعال‌سازی اختیاری دریافت مستقیم")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().animateContentSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { bankManagementExpanded=!bankManagementExpanded },
+                        verticalAlignment=Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            Text("مدیریت بانک، حساب و کارت",fontWeight=FontWeight.Bold)
+                            Text("${banks.size} بانک · ${bankLinks.size} حساب متصل · ${cards.size} کارت",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                        }
+                        Text(if(bankManagementExpanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.primary,fontSize=22.sp)
+                    }
+                    if(bankManagementExpanded) {
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("هر کارت به یک حساب واقعی متصل می‌شود. چند کارت برای یک حساب، موجودی مستقل و تکراری ایجاد نمی‌کنند.",
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Button(onClick={showBankDialog=true},modifier=Modifier.weight(1f)){Text("افزودن بانک")}
+                                OutlinedButton(onClick={showLinkDialog=true},modifier=Modifier.weight(1f)){Text("اتصال حساب")}
+                            }
+                            OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
+                                enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
+                            cards.forEach { card ->
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                                    horizontalArrangement=Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                        Text(card.cardTitle + " · " + card.maskedCardNumber,fontSize=11.sp,fontWeight=FontWeight.Medium)
+                                        Text((bankLinks.firstOrNull{it.id==card.bankAccountId}?.accountTitle ?: "حساب نامشخص") +
+                                            if(card.active) " · فعال" else " · غیرفعال",
+                                            fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick={editingCard=card;showCardDialog=true}){Text("ویرایش",fontSize=10.sp)}
+                                    TextButton(onClick={onToggleCard(card)}){Text(if(card.active)"غیرفعال" else "فعال",fontSize=10.sp)}
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         if(bankLinks.isNotEmpty()) {
-            item { Text("تطبیق موجودی بانکی",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface) }
-            items(bankLinks,key={ "reconcile-" + it.id }) { link ->
+            item {
+                SmsSectionToggle("تطبیق موجودی بانکی","مقایسهٔ ماندهٔ دفتر با آخرین موجودی بانک",bankLinks.size,
+                    reconciliationExpanded,{reconciliationExpanded=!reconciliationExpanded})
+            }
+            if(reconciliationExpanded) items(bankLinks,key={ "reconcile-" + it.id }) { link ->
                 val ledger=ledgerBalances[link.financeAccountId] ?: 0L
                 val difference=TransactionReconciliationEngine.balanceDifference(ledger,link.reportedBankBalance)
                 BankReconciliationCard(
@@ -207,11 +272,10 @@ fun BankSmsAssistantScreen(
         }
         if(balanceHistory.isNotEmpty()) {
             item {
-                Text("تاریخچهٔ تطبیق موجودی",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
-                Text("آخرین snapshotهای بانکی در این فهرست ثبت می‌شوند؛ هیچ‌کدام جایگزین ماندهٔ دفتر نیستند.",
-                    fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                SmsSectionToggle("تاریخچهٔ تطبیق موجودی","نمایش snapshotهای ثبت‌شدهٔ بانکی",balanceHistory.size,
+                    balanceHistoryExpanded,{balanceHistoryExpanded=!balanceHistoryExpanded})
             }
-            items(balanceHistory.take(30),key={"balance-history-" + it.id}) { row ->
+            if(balanceHistoryExpanded) items(balanceHistory.take(30),key={"balance-history-" + it.id}) { row ->
                 val bankLink=bankLinks.firstOrNull{it.id==row.bankAccountId}
                 Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(13.dp)) {
                     Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -226,11 +290,10 @@ fun BankSmsAssistantScreen(
         }
         if(pairs.isNotEmpty()) {
             item {
-                Text("پیشنهاد انتقال داخلی",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
-                Text("دو پیامک با مبلغ برابر و حساب‌های متفاوت پیدا شده‌اند. فقط پس از تأیید، یک انتقال داخلی ساخته می‌شود.",
-                    color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                SmsSectionToggle("پیشنهاد انتقال داخلی","تأیید انتقال‌های تطبیق‌شده پیش از ثبت",pairs.size,
+                    transferPairsExpanded,{transferPairsExpanded=!transferPairsExpanded})
             }
-            items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
+            if(transferPairsExpanded) items(pairs,key={ "pair-" + it.outgoing.id + "-" + it.incoming.id }) { pair ->
                 Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),shape=MaterialTheme.shapes.medium) {
                     Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text(MoneyFormat.formatTomanWithWords(pair.amountToman),
@@ -243,11 +306,24 @@ fun BankSmsAssistantScreen(
                 }
             }
         }
-        item { Text("فهرست پیامک‌ها",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface) }
+        item {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text("فهرست پیامک‌ها",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    Text("${visibleRecords.size} پیامک از ${records.size} مورد",fontSize=10.sp,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if(hasActiveFilters) TextButton(onClick={
+                    searchQuery="";bankFilter="ALL";kindFilter="ALL";statusFilter="ALL";minAmountText="";maxAmountText=""
+                }) { Text("پاک‌کردن فیلترها",fontSize=11.sp) }
+            }
+        }
         item {
             OutlinedTextField(
                 value=searchQuery, onValueChange={searchQuery=it}, modifier=Modifier.fillMaxWidth(),
-                singleLine=true, label={Text("جست‌وجو در بانک، فرستنده، متن یا شماره پیگیری")}
+                singleLine=true, leadingIcon={Text("⌕",fontSize=22.sp,color=MaterialTheme.colorScheme.primary)},
+                placeholder={Text("نام بانک، مبلغ، فرستنده یا شماره پیگیری")},
+                label={Text("جست‌وجوی پیامک")}
             )
         }
         item {
@@ -264,30 +340,32 @@ fun BankSmsAssistantScreen(
                 OutlinedTextField(
                     value=minAmountText,
                     onValueChange={minAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("حداقل تومان")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("از مبلغ")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value=maxAmountText,
                     onValueChange={maxAmountText=MoneyFormat.normalizeDigits(it).filter(Char::isDigit)},
-                    modifier=Modifier.weight(1f),singleLine=true,label={Text("حداکثر تومان")},
+                    modifier=Modifier.weight(1f),singleLine=true,label={Text("تا مبلغ")},
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)
                 )
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 listOf("ALL" to "همه انواع","PURCHASE" to "خرید","DEPOSIT" to "واریز",
                     "WITHDRAWAL" to "برداشت","TRANSFER" to "انتقال","FAILED" to "ناموفق"
                 ).forEach { (key,label) ->
-                    FilterChip(selected=kindFilter==key,onClick={kindFilter=key},label={Text(label,fontSize=9.sp)})
+                    FilterChip(selected=kindFilter==key,onClick={kindFilter=key},label={Text(label,fontSize=10.sp)})
                 }
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    "ALL" to "همه",
+                    "ALL" to "همه وضعیت‌ها",
                     "PENDING" to "در انتظار",
                     "REGISTERED" to "ثبت‌شده",
                     "IGNORED" to "نادیده",
@@ -296,17 +374,26 @@ fun BankSmsAssistantScreen(
                     FilterChip(
                         selected=statusFilter==key,
                         onClick={statusFilter=key},
-                        label={Text(label,fontSize=9.sp)}
+                        label={Text(label,fontSize=10.sp)}
                     )
                 }
             }
         }
         if(visibleRecords.isEmpty()) item {
-            Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-                Text(if(records.isEmpty())
-                    "هنوز پیامکی وارد نشده است. یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار."
-                    else "در این دسته پیامکی وجود ندارد.",
-                    modifier=Modifier.padding(16.dp),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant),
+                shape=RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("▤",fontSize=34.sp,color=MaterialTheme.colorScheme.primary)
+                    Text(if(records.isEmpty())"صندوق پیامک‌ها هنوز خالی است" else "پیامکی با این فیلتر پیدا نشد",
+                        fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
+                    Text(if(records.isEmpty())
+                        "یک پیامک بانکی را از برنامهٔ پیامک گوشی با حساب‌خانه به اشتراک بگذار."
+                        else "فیلترها را تغییر بده یا پاک کن تا پیامک‌های بیشتری نمایش داده شوند.",
+                        fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
         items(visibleRecords,key={it.id}) { record ->
@@ -342,11 +429,44 @@ fun BankSmsAssistantScreen(
 }
 
 @Composable
-private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
-    Card(modifier,colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
-        Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            Text(value.toString(),fontSize=18.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-            Text(label,fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SmsStat(label:String,value:Int,mark:String,modifier:Modifier=Modifier) {
+    Card(modifier,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+        shape=RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=9.dp,vertical=10.dp),
+            verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(10.dp)) {
+                Text(mark,modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp),
+                    color=MaterialTheme.colorScheme.onPrimaryContainer,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            }
+            Text(value.toString(),fontSize=19.sp,fontWeight=FontWeight.Bold,
+                color=MaterialTheme.colorScheme.onSurface)
+            Text(label,fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SmsSectionToggle(
+    title:String,subtitle:String,count:Int,expanded:Boolean,onClick:()->Unit
+) {
+    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+        shape=RoundedCornerShape(16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick=onClick).padding(horizontal=14.dp,vertical=13.dp),
+            verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(color=MaterialTheme.colorScheme.secondaryContainer,shape=RoundedCornerShape(11.dp)) {
+                Text("▤",modifier=Modifier.padding(horizontal=10.dp,vertical=8.dp),
+                    color=MaterialTheme.colorScheme.onSecondaryContainer,fontWeight=FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(title,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                Text(subtitle,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+            }
+            Text(count.toString(),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,fontSize=13.sp)
+            Text(if(expanded)"⌃" else "⌄",color=MaterialTheme.colorScheme.primary,fontSize=20.sp)
         }
     }
 }
@@ -354,33 +474,95 @@ private fun SmsStat(label:String,value:Int,modifier:Modifier=Modifier) {
 @Composable
 private fun BankSmsRecordCard(record:BankSmsRecord,onReview:()->Unit,onIgnore:()->Unit,onDelete:()->Unit) {
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
-    val color=when(record.status) {
+    val statusColor=when(record.status) {
         BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.primary
         BankSmsStatus.SUSPICIOUS->MaterialTheme.colorScheme.error
         BankSmsStatus.IGNORED->MaterialTheme.colorScheme.onSurfaceVariant
         BankSmsStatus.PENDING->MaterialTheme.colorScheme.tertiary
     }
-    Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Text(record.bankName,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)
-                Text(record.status.label(),fontSize=10.sp,color=color)
+    val statusContainer=when(record.status) {
+        BankSmsStatus.REGISTERED->MaterialTheme.colorScheme.primaryContainer
+        BankSmsStatus.SUSPICIOUS->MaterialTheme.colorScheme.errorContainer
+        BankSmsStatus.IGNORED->MaterialTheme.colorScheme.surfaceVariant
+        BankSmsStatus.PENDING->MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val incoming=record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN,BankSmsKind.REFUND)
+    val outgoing=record.kind in setOf(BankSmsKind.PURCHASE,BankSmsKind.WITHDRAWAL,
+        BankSmsKind.TRANSFER_OUT,BankSmsKind.ATM_WITHDRAWAL,BankSmsKind.BANK_FEE)
+    val amountColor=when {
+        incoming->MaterialTheme.colorScheme.primary
+        outgoing->MaterialTheme.colorScheme.error
+        else->MaterialTheme.colorScheme.onSurface
+    }
+    val kindMark=when {
+        incoming->"＋"
+        outgoing->"−"
+        record.kind==BankSmsKind.BALANCE->"="
+        else->"▤"
+    }
+    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),
+        shape=RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(13.dp)) {
+                    Text(kindMark,modifier=Modifier.padding(horizontal=11.dp,vertical=9.dp),
+                        color=MaterialTheme.colorScheme.onPrimaryContainer,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                }
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(record.bankName,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface,
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(record.sender + " · " + DateDisplay.format(record.transactionAt ?: record.receivedAt),
+                        fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                Surface(color=statusContainer,shape=RoundedCornerShape(50)) {
+                    Text(record.status.label(),modifier=Modifier.padding(horizontal=9.dp,vertical=5.dp),
+                        fontSize=9.sp,color=statusColor,fontWeight=FontWeight.SemiBold)
+                }
             }
-            Text(record.kind.label() + " · فرستنده: " + record.sender,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            record.amount?.let { rawAmount ->
-                Text(MoneyFormat.formatRawAmountWithWords(rawAmount, record.amountUnit.label()),
-                    fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,fontSize=14.sp)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+                verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(record.kind.label(),fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    record.lastFourDigits?.takeIf{it.isNotBlank()}?.let {
+                        Text("کارت ···· $it",fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                record.amount?.let { rawAmount ->
+                    Column(horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Text((if(incoming)"+" else if(outgoing)"−" else "") +
+                            MoneyFormat.formatRawAmountWithWords(rawAmount,record.amountUnit.label()),
+                            fontWeight=FontWeight.Bold,color=amountColor,fontSize=15.sp,
+                            maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text("مبلغ پیامک",fontSize=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            Text(record.rawText.ifBlank { record.note },fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines=if(expanded) 30 else 2,overflow=TextOverflow.Ellipsis)
-            if(record.rawText.isNotBlank()) TextButton(onClick={expanded=!expanded}) {
-                Text(if(expanded) "بستن متن کامل" else "نمایش متن کامل پیامک",fontSize=10.sp)
+            if(record.reference?.isNotBlank()==true) {
+                Text("شناسهٔ پیگیری: ${record.reference}",fontSize=9.sp,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+            Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("متن پیامک",fontSize=9.sp,fontWeight=FontWeight.SemiBold,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(record.rawText.ifBlank { record.note },fontSize=11.sp,
+                        color=MaterialTheme.colorScheme.onSurface,
+                        maxLines=if(expanded) 30 else 2,overflow=TextOverflow.Ellipsis)
+                    if(record.rawText.isNotBlank()) {
+                        TextButton(onClick={expanded=!expanded},contentPadding=PaddingValues(0.dp)) {
+                            Text(if(expanded)"بستن متن کامل" else "نمایش متن کامل",fontSize=10.sp)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,
+                verticalAlignment=Alignment.CenterVertically) {
                 TextButton(onClick=onDelete){Text("حذف",color=MaterialTheme.colorScheme.error,fontSize=10.sp)}
                 if(record.status==BankSmsStatus.PENDING||record.status==BankSmsStatus.SUSPICIOUS) {
                     TextButton(onClick=onIgnore){Text("نادیده‌گرفتن",fontSize=10.sp)}
-                    Button(onClick=onReview){Text("بررسی")}
+                    Button(onClick=onReview){Text("بررسی و ثبت")}
                 }
             }
         }
@@ -525,7 +707,8 @@ private fun BankSmsReviewDialog(
     val wallets=financeAccounts.filter{it.type=="cash"||it.type=="wallet"}
     val blocked=record.kind in setOf(BankSmsKind.FAILED,BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE)
     val needsExternalConfirmation=record.kind in setOf(BankSmsKind.TRANSFER_OUT,BankSmsKind.TRANSFER_IN)
-    val canRegister=!blocked&&amountInToman!=null&&amountInToman>0L&&selectedLink!=null&&
+    val canRegister=record.status!=BankSmsStatus.REGISTERED && !blocked &&
+        amountInToman!=null && amountInToman>0L && selectedLink!=null &&
         (!needsExternalConfirmation||externalTransfer)
     AlertDialog(onDismissRequest=onDismiss,title={Text("بررسی پیامک بانکی")},text={
         Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
