@@ -235,7 +235,19 @@ fun BankSmsAssistantScreen(
                                 color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Button(onClick={showBankDialog=true},modifier=Modifier.weight(1f)){Text("افزودن بانک")}
-                                OutlinedButton(onClick={showLinkDialog=true},modifier=Modifier.weight(1f)){Text("اتصال حساب")}
+                                OutlinedButton(
+                                    onClick={showLinkDialog=true},
+                                    modifier=Modifier.weight(1f),
+                                    enabled=banks.isNotEmpty() && financeAccounts.isNotEmpty()
+                                ){Text("اتصال حساب")}
+                            }
+                            if (banks.isEmpty() || financeAccounts.isEmpty()) {
+                                Text(
+                                    if (banks.isEmpty()) "برای اتصال، ابتدا یک بانک تعریف کن."
+                                    else "برای اتصال بانکی، ابتدا یک حساب مالی بساز.",
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize=10.sp
+                                )
                             }
                             OutlinedButton(onClick={ editingCard=null;showCardDialog=true },modifier=Modifier.fillMaxWidth(),
                                 enabled=bankLinks.isNotEmpty()){Text("افزودن کارت به حساب بانکی")}
