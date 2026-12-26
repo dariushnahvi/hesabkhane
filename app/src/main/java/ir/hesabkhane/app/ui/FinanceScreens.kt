@@ -16,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -712,6 +714,7 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionsScreen(
     entries: List<FinanceEntry>,
@@ -765,65 +768,157 @@ fun TransactionsScreen(
         matchesQuery && matchesKind && matchesAccount && matchesPeriod
     }.sortedByDescending { it.createdAt }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            Text("تراکنش‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Button(onClick = onAdd) { Text("＋ جدید") }
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("جست‌وجوی عنوان یا دسته‌بندی") },
-            singleLine = true
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            FilterChip(selected = kindFilter == "all", onClick = { kindFilter = "all" }, label = { Text("همه") })
-            FilterChip(selected = kindFilter == "income", onClick = { kindFilter = "income" }, label = { Text("درآمد") })
-            FilterChip(selected = kindFilter == "expense", onClick = { kindFilter = "expense" }, label = { Text("هزینه") })
-        }
-        AccountSelector(accountOptions, accountFilter, "حساب", { accountFilter = it })
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            FilterChip(selected = periodFilter == "all", onClick = { periodFilter = "all" }, label = { Text("همه زمان") })
-            FilterChip(selected = periodFilter == "month", onClick = { periodFilter = "month" }, label = { Text("این ماه") })
-            FilterChip(selected = periodFilter == "three_months", onClick = { periodFilter = "three_months" }, label = { Text("سه ماه اخیر") })
-            FilterChip(selected = periodFilter == "custom", onClick = { periodFilter = "custom" }, label = { Text("دلخواه") })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showStartPicker = true }, modifier = Modifier.weight(1f)) {
-                Text(startDate?.let { "از ${formatDate(it)}" } ?: "از تاریخ")
+    // One scroll container owns the header, filters, empty state and transaction list.
+    // This prevents the empty-state card from being clipped below the available viewport.
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("تراکنش‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = onAdd) { Text("＋ جدید") }
             }
-            OutlinedButton(onClick = { showEndPicker = true }, modifier = Modifier.weight(1f)) {
-                Text(endDate?.let { "تا ${formatDate(it)}" } ?: "تا تاریخ")
+        }
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("جست‌وجوی عنوان یا دسته‌بندی") },
+                singleLine = true
+            )
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                FilterChip(
+                    selected = kindFilter == "all",
+                    onClick = { kindFilter = "all" },
+                    label = { Text("همه", maxLines = 1) }
+                )
+                FilterChip(
+                    selected = kindFilter == "income",
+                    onClick = { kindFilter = "income" },
+                    label = { Text("درآمد", maxLines = 1) }
+                )
+                FilterChip(
+                    selected = kindFilter == "expense",
+                    onClick = { kindFilter = "expense" },
+                    label = { Text("هزینه", maxLines = 1) }
+                )
+            }
+        }
+        item {
+            AccountSelector(accountOptions, accountFilter, "حساب", { accountFilter = it })
+        }
+        item {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = periodFilter == "all",
+                    onClick = { periodFilter = "all" },
+                    label = { Text("همه زمان", maxLines = 1) }
+                )
+                FilterChip(
+                    selected = periodFilter == "month",
+                    onClick = { periodFilter = "month" },
+                    label = { Text("این ماه", maxLines = 1) }
+                )
+                FilterChip(
+                    selected = periodFilter == "three_months",
+                    onClick = { periodFilter = "three_months" },
+                    label = { Text("سه ماه اخیر", maxLines = 1) }
+                )
+                FilterChip(
+                    selected = periodFilter == "custom",
+                    onClick = { periodFilter = "custom" },
+                    label = { Text("دلخواه", maxLines = 1) }
+                )
+            }
+        }
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = { showStartPicker = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(startDate?.let { "از ${formatDate(it)}" } ?: "از تاریخ", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { showEndPicker = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(endDate?.let { "تا ${formatDate(it)}" } ?: "تا تاریخ", maxLines = 1)
+                }
             }
             if (startDate != null || endDate != null) {
-                TextButton(onClick = {
-                    startDate = null
-                    endDate = null
-                    periodFilter = "all"
-                }) { Text("پاک‌کردن") }
-            }
-        }
-        if (invalidCustomRange && periodFilter == "custom") {
-            Text("تاریخ شروع باید قبل از تاریخ پایان باشد.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-        }
-        Text("${filteredEntries.size} تراکنش", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
-        when {
-            entries.isEmpty() -> EmptyCard("فهرست تراکنش‌ها خالی است", "برای شروع یک درآمد یا هزینه ثبت کن.")
-            filteredEntries.isEmpty() -> EmptyCard("تراکنشی پیدا نشد", "عبارت جست‌وجو یا فیلترها را تغییر بده.")
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(filteredEntries, key = { it.id }) { entry ->
-                    EntryRow(
-                        entry = entry,
-                        accountName = accounts.firstOrNull { it.id == entry.accountId }?.name.orEmpty(),
-                        onEdit = { onEdit(entry) },
-                        onDelete = { onDelete(entry) }
-                    )
+                TextButton(
+                    onClick = {
+                        startDate = null
+                        endDate = null
+                        periodFilter = "all"
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("پاک‌کردن فیلتر تاریخ")
                 }
             }
         }
+        if (invalidCustomRange && periodFilter == "custom") {
+            item {
+                Text(
+                    "تاریخ شروع باید قبل از تاریخ پایان باشد.",
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        item {
+            Text(
+                "${filteredEntries.size} تراکنش",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(vertical = 2.dp)
+            )
+        }
+        when {
+            entries.isEmpty() -> item {
+                EmptyCard(
+                    "فهرست تراکنش‌ها خالی است",
+                    "برای شروع یک درآمد یا هزینه ثبت کن."
+                )
+            }
+            filteredEntries.isEmpty() -> item {
+                EmptyCard(
+                    "تراکنشی پیدا نشد",
+                    "عبارت جست‌وجو یا فیلترها را تغییر بده."
+                )
+            }
+            else -> items(filteredEntries, key = { it.id }) { entry ->
+                EntryRow(
+                    entry = entry,
+                    accountName = accounts.firstOrNull { it.id == entry.accountId }?.name.orEmpty(),
+                    onEdit = { onEdit(entry) },
+                    onDelete = { onDelete(entry) }
+                )
+            }
+        }
     }
+
     if (showStartPicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = startDate?.let(::localDateToUtcMillis)
@@ -869,6 +964,7 @@ fun TransactionsScreen(
         }
     }
 }
+
 @Composable
 fun AccountsScreen(
     accounts: List<FinanceAccount>,
