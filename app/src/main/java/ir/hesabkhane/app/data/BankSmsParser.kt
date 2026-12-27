@@ -41,6 +41,8 @@ object BankSmsClassifier {
         if (refund.any(text::contains)) return BankSmsKind.REFUND
         if (Regex("دریافت\\s*پل").containsMatchIn(text)) return BankSmsKind.TRANSFER_IN
 
+        if (Regex("به حساب شما\\\\s*(نشست|واریز شد)").containsMatchIn(text)) return BankSmsKind.DEPOSIT
+
         BankSmsParser.statementKind(text)?.let { return it }
 
         val hasTransactionVerb = listOf("خرید", "برداشت", "واریز", "انتقال", "کارمزد", "خودپرداز", "پرداخت").any(text::contains)
