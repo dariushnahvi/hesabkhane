@@ -51,6 +51,8 @@ import ir.hesabkhane.app.data.BankBalanceHistory
 import ir.hesabkhane.app.data.BankCard
 import ir.hesabkhane.app.data.BankProfile
 import ir.hesabkhane.app.data.BankSmsConfidence
+import ir.hesabkhane.app.data.BankSmsDirection
+import ir.hesabkhane.app.data.BankSmsUnitSource
 import ir.hesabkhane.app.data.BankPatternRegistry
 import ir.hesabkhane.app.data.BankSmsParser
 import ir.hesabkhane.app.data.BankSmsKind
@@ -84,6 +86,7 @@ fun BankSmsAssistantScreen(
     var showCardDialog by rememberSaveable { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<BankCard?>(null) }
     var statusFilter by rememberSaveable { mutableStateOf("ALL") }
+    var timeFilter by rememberSaveable { mutableStateOf("ALL") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf("ALL") }
     var bankFilter by rememberSaveable { mutableStateOf("ALL") }
@@ -106,6 +109,19 @@ fun BankSmsAssistantScreen(
     val maximumAmountToman = MoneyFormat.normalizeDigits(maxAmountText).filter(Char::isDigit).toLongOrNull()
     val invalidAmountRange = minimumAmountToman != null && maximumAmountToman != null &&
         minimumAmountToman > maximumAmountToman
+    val currentTime = System.currentTimeMillis()
+    val localDayStart = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val timeThreshold = when (timeFilter) {
+        "TODAY" -> localDayStart
+        "LAST_6H" -> currentTime - 6L * 60L * 60L * 1000L
+        "LAST_7D" -> currentTime - 7L * 24L * 60L * 60L * 1000L
+        else -> null
+    }
     val visibleRecords=statusRecords.filter { record ->
         val term = searchQuery.trim()
         val normalizedSearchDigits = MoneyFormat.normalizeDigits(term).filter(Char::isDigit)
@@ -131,14 +147,16 @@ fun BankSmsAssistantScreen(
         val matchesBank = bankFilter == "ALL" || record.bankName == bankFilter
         val matchesMinimum = minimumAmountToman == null || (amountToman != null && amountToman >= minimumAmountToman)
         val matchesMaximum = maximumAmountToman == null || (amountToman != null && amountToman <= maximumAmountToman)
-        !invalidAmountRange && matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum
+        val smsTime = record.transactionAt ?: record.receivedAt
+        val matchesTime = timeThreshold == null || smsTime >= timeThreshold
+        !invalidAmountRange && matchesQuery && matchesKind && matchesBank && matchesMinimum && matchesMaximum && matchesTime
     }
     val pending=records.count { it.status==BankSmsStatus.PENDING }
     val suspicious=records.count { it.status==BankSmsStatus.SUSPICIOUS }
     val financialDetected=records.count { it.kind !in setOf(BankSmsKind.UNKNOWN,BankSmsKind.NON_FINANCIAL,BankSmsKind.SECURITY_CODE) }
     val needsReview=pending+suspicious
     val hasActiveFilters=searchQuery.isNotBlank() || bankFilter!="ALL" || kindFilter!="ALL" ||
-        statusFilter!="ALL" || minAmountText.isNotBlank() || maxAmountText.isNotBlank()
+        statusFilter!="ALL" || timeFilter!="ALL" || minAmountText.isNotBlank() || maxAmountText.isNotBlank()
     val pairs=remember(records,bankLinks,cards) {
         TransactionReconciliationEngine.findInternalTransferPairs(records,bankLinks,cards)
     }
@@ -214,7 +232,7 @@ fun BankSmsAssistantScreen(
                                 Text(
                                     when {
                                         scanInProgress -> "در حال بررسی پیامک‌ها..."
-                                        readPermission -> "بررسی ۵۰۰ پیامک اخیر صندوق ورودی"
+                                        readPermission -> "بررسی تا ۲۰٬۰۰۰ پیامک اخیر صندوق ورودی"
                                         else -> "خواندن صندوق ورودی فعال نیست"
                                     }
                                 )
@@ -362,7 +380,7 @@ fun BankSmsAssistantScreen(
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if(hasActiveFilters) TextButton(onClick={
-                    searchQuery="";bankFilter="ALL";kindFilter="ALL";statusFilter="ALL";minAmountText="";maxAmountText=""
+                    searchQuery="";bankFilter="ALL";kindFilter="ALL";statusFilter="ALL";timeFilter="ALL";minAmountText="";maxAmountText=""
                 }) { Text("پاک‌کردن فیلترها",fontSize=11.sp) }
             }
         }
@@ -373,6 +391,19 @@ fun BankSmsAssistantScreen(
                 placeholder={Text("نام بانک، مبلغ، فرستنده یا شماره پیگیری")},
                 label={Text("جست‌وجوی پیامک")}
             )
+        }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "ALL" to "همه زمان‌ها",
+                    "TODAY" to "امروز",
+                    "LAST_6H" to "۶ ساعت اخیر",
+                    "LAST_7D" to "۷ روز اخیر"
+                ).forEach { (key, label) ->
+                    FilterChip(selected=timeFilter==key,onClick={timeFilter=key},label={Text(label,fontSize=10.sp)})
+                }
+            }
         }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -480,7 +511,7 @@ fun BankSmsAssistantScreen(
             onAddBank=onAddBank,onAddBankLink=onAddBankLink,
             onDismiss={selectedRecord=null},
             onAssignAccount={linkId->onAssignAccount(record,linkId);selectedRecord=null},
-            onRegister={unit,linkId,atmToWallet,destination->onRegister(record,unit,linkId,atmToWallet,destination);selectedRecord=null},
+            onRegister={reviewedRecord,unit,linkId,atmToWallet,destination->onRegister(reviewedRecord,unit,linkId,atmToWallet,destination);selectedRecord=null},
             onUpdateBalance={unit,linkId->onUpdateBalance(record,unit,linkId);selectedRecord=null},
             onIgnore={onIgnore(record);selectedRecord=null}
         )
@@ -778,11 +809,14 @@ private fun BankSmsReviewDialog(
     onAddBankLink:(String,String,String,String)->Unit,
     onDismiss:()->Unit,
     onAssignAccount:(String)->Unit,
-    onRegister:(BankSmsUnit,String,Boolean,String?)->Unit,
+    onRegister:(BankSmsRecord,BankSmsUnit,String,Boolean,String?)->Unit,
     onUpdateBalance:(BankSmsUnit,String)->Unit,
     onIgnore:()->Unit
 ) {
     var unit by rememberSaveable(record.id) { mutableStateOf(record.amountUnit) }
+    var selectedDirection by rememberSaveable(record.id) { mutableStateOf(record.direction) }
+    var categoryText by rememberSaveable(record.id) { mutableStateOf(record.category.ifBlank { record.kind.label() }) }
+    var descriptionText by rememberSaveable(record.id) { mutableStateOf(record.description) }
     val inferredBankId = banks.firstOrNull { it.id == record.bankId }?.id
         ?: banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id.orEmpty()
     val previousLink = record.matchedBankAccountId?.let { id -> links.firstOrNull { it.id == id } }
@@ -826,19 +860,28 @@ private fun BankSmsReviewDialog(
     val hasUnconvertibleBalance = convertedBalanceValues.any { it == null }
     val hasBalance = balanceValues.isNotEmpty()
     val amountInToman = record.amount?.let { BankSmsParser.toToman(it, unit) }
-    val blockedKinds = record.kind in setOf(
+    val effectiveKind = when {
+        record.kind in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) ->
+            if (selectedDirection == BankSmsDirection.INFLOW) BankSmsKind.TRANSFER_IN
+            else if (selectedDirection == BankSmsDirection.OUTFLOW) BankSmsKind.TRANSFER_OUT
+            else record.kind
+        record.kind == BankSmsKind.UNKNOWN && selectedDirection == BankSmsDirection.INFLOW -> BankSmsKind.DEPOSIT
+        record.kind == BankSmsKind.UNKNOWN && selectedDirection == BankSmsDirection.OUTFLOW -> BankSmsKind.WITHDRAWAL
+        else -> record.kind
+    }
+    val blockedKinds = effectiveKind in setOf(
         BankSmsKind.FAILED, BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL,
         BankSmsKind.SECURITY_CODE, BankSmsKind.BALANCE
     )
-    val isRefundOrReversal = record.kind == BankSmsKind.REFUND || record.kind == BankSmsKind.REVERSAL
-    val needsExternalConfirmation = record.kind == BankSmsKind.TRANSFER_OUT || record.kind == BankSmsKind.TRANSFER_IN
+    val isRefundOrReversal = effectiveKind == BankSmsKind.REFUND || effectiveKind == BankSmsKind.REVERSAL
+    val needsExternalConfirmation = effectiveKind == BankSmsKind.TRANSFER_OUT || effectiveKind == BankSmsKind.TRANSFER_IN
     val isRegistered = record.status == BankSmsStatus.REGISTERED
     val hasValidAmount = amountInToman != null && amountInToman > 0L
     val canUpdateBalance = hasBalance && hasConvertibleBalance && selectedLink != null &&
         unit != BankSmsUnit.UNKNOWN && !isRegistered
     val canRegister = !isRegistered && !blockedKinds && !isRefundOrReversal && hasValidAmount &&
         selectedLink != null && (!needsExternalConfirmation || externalTransfer) &&
-        (record.kind != BankSmsKind.ATM_WITHDRAWAL || !atmToWallet || wallets.any { it.id == destinationId })
+        (effectiveKind != BankSmsKind.ATM_WITHDRAWAL || !atmToWallet || wallets.any { it.id == destinationId })
     val canQueueRefundReview = !isRegistered && isRefundOrReversal && hasValidAmount && selectedLink != null
     val availableFinanceAccounts = financeAccounts.filter { account ->
         links.none { it.financeAccountId == account.id }
@@ -877,7 +920,7 @@ private fun BankSmsReviewDialog(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            when (record.kind) {
+                            when (effectiveKind) {
                                 BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN -> "↓"
                                 BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.ATM_WITHDRAWAL,
                                 BankSmsKind.TRANSFER_OUT, BankSmsKind.BANK_FEE -> "↑"
@@ -891,7 +934,7 @@ private fun BankSmsReviewDialog(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("بررسی تراکنش بانکی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(record.bankName + " · " + record.kind.label(),
+                        Text(record.bankName + " · " + effectiveKind.label(),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Surface(
@@ -987,6 +1030,27 @@ private fun BankSmsReviewDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (record.kind in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT, BankSmsKind.UNKNOWN)) {
+                    ReviewSectionTitle("تعیین جهت تراکنش")
+                    Text("علامت مبلغ یا عبارت‌های قطعی بانک مبنای تشخیص‌اند؛ در موارد مبهم جهت را خودت انتخاب کن.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = selectedDirection == BankSmsDirection.INFLOW,
+                            onClick = { selectedDirection = BankSmsDirection.INFLOW },
+                            label = { Text("واریز به حساب") }, modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = selectedDirection == BankSmsDirection.OUTFLOW,
+                            onClick = { selectedDirection = BankSmsDirection.OUTFLOW },
+                            label = { Text("برداشت از حساب") }, modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (selectedDirection == BankSmsDirection.UNKNOWN) {
+                        ReviewInlineNotice("جهت هنوز مشخص نشده است؛ برای ثبت، یکی از دو گزینه را انتخاب کن.", true)
                     }
                 }
 
@@ -1234,6 +1298,24 @@ private fun BankSmsReviewDialog(
                     }
                 }
 
+                ReviewSectionTitle("دسته‌بندی و توضیحات")
+                OutlinedTextField(
+                    value = categoryText,
+                    onValueChange = { categoryText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("دسته‌بندی تراکنش") },
+                    placeholder = { Text("مثلاً خوراک، خرید، حقوق یا انتقال") }
+                )
+                OutlinedTextField(
+                    value = descriptionText,
+                    onValueChange = { descriptionText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    label = { Text("توضیحات دلخواه") },
+                    placeholder = { Text("شرح کوتاه این تراکنش") }
+                )
+
                 if (record.confidence != BankSmsConfidence.HIGH || record.status == BankSmsStatus.SUSPICIOUS) {
                     ReviewInlineNotice(
                         "اطمینان تشخیص: " + record.confidence.label() +
@@ -1271,8 +1353,8 @@ private fun BankSmsReviewDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val actionHint = when {
                         isRegistered -> "این پیامک قبلاً در دفتر مالی ثبت شده است."
-                        blockedKinds && record.kind != BankSmsKind.BALANCE -> "این نوع پیامک تراکنش مالی قابل ثبت ندارد."
-                        record.kind == BankSmsKind.BALANCE && !hasBalance -> "موجودی قابل استفاده‌ای در پیامک پیدا نشد."
+                        blockedKinds && effectiveKind != BankSmsKind.BALANCE -> "این نوع پیامک تراکنش مالی قابل ثبت ندارد."
+                        effectiveKind == BankSmsKind.BALANCE && !hasBalance -> "موجودی قابل استفاده‌ای در پیامک پیدا نشد."
                         (record.amount != null || hasBalance) && unit == BankSmsUnit.UNKNOWN -> "برای ادامه، واحد پول را مشخص کن."
                         hasBalance && unit != BankSmsUnit.UNKNOWN && !hasConvertibleBalance ->
                             "هیچ‌یک از ارقام موجودی با واحد انتخاب‌شده قابل تبدیل دقیق نیست."
@@ -1281,7 +1363,7 @@ private fun BankSmsReviewDialog(
                             "مبلغ تراکنش در پیامک پیدا نشد؛ این پیامک را ثبت نکن و متن اصلی را بررسی کن."
                         selectedLink == null -> "یک حساب بانکی متصل را انتخاب کن یا اتصال جدید بساز."
                         needsExternalConfirmation && !externalTransfer -> "نوع انتقال را مشخص کن؛ انتقال داخلی در بخش تطبیق ثبت می‌شود."
-                        record.kind == BankSmsKind.ATM_WITHDRAWAL && atmToWallet && wallets.none { it.id == destinationId } ->
+                        effectiveKind == BankSmsKind.ATM_WITHDRAWAL && atmToWallet && wallets.none { it.id == destinationId } ->
                             "کیف پول مقصد را انتخاب کن."
                         else -> null
                     }
@@ -1291,10 +1373,33 @@ private fun BankSmsReviewDialog(
                     }
 
                     if (canRegister) {
-                        Button(onClick = { onRegister(unit, linkId, atmToWallet, destinationId.takeIf { atmToWallet }) },
-                            modifier = Modifier.fillMaxWidth()) { Text("تأیید و ثبت در دفتر") }
+                        Button(onClick = {
+                            val resolvedDirection = when (effectiveKind) {
+                                BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN -> BankSmsDirection.INFLOW
+                                BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
+                                BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE -> BankSmsDirection.OUTFLOW
+                                else -> selectedDirection
+                            }
+                            val reviewedRecord = record.copy(
+                                kind = effectiveKind,
+                                direction = resolvedDirection,
+                                amountUnit = unit,
+                                amountUnitSource = if (unit != record.amountUnit) BankSmsUnitSource.MANUAL else record.amountUnitSource,
+                                category = categoryText.trim(),
+                                description = descriptionText.trim()
+                            )
+                            onRegister(reviewedRecord, unit, linkId, atmToWallet, destinationId.takeIf { atmToWallet })
+                        }, modifier = Modifier.fillMaxWidth()) { Text("تأیید و ثبت در دفتر") }
                     } else if (canQueueRefundReview) {
-                        Button(onClick = { onRegister(unit, linkId, false, null) }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = {
+                            val reviewedRecord = record.copy(
+                                amountUnit = unit,
+                                amountUnitSource = if (unit != record.amountUnit) BankSmsUnitSource.MANUAL else record.amountUnitSource,
+                                category = categoryText.trim(),
+                                description = descriptionText.trim()
+                            )
+                            onRegister(reviewedRecord, unit, linkId, false, null)
+                        }, modifier = Modifier.fillMaxWidth()) {
                             Text("ارسال برگشت وجه برای بررسی دستی")
                         }
                     } else if (hasBalance && !isRegistered) {
