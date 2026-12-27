@@ -95,6 +95,8 @@ object BankSmsProcessor {
                         kind = row.kind,
                         amount = row.amount,
                         amountUnit = row.amountUnit,
+                        amountUnitSource = row.amountUnitSource,
+                        direction = row.direction,
                         transactionAt = row.transactionAt ?: old.transactionAt,
                         lastFourDigits = row.lastFourDigits ?: old.lastFourDigits,
                         maskedAccountNumber = row.maskedAccountNumber ?: old.maskedAccountNumber,
