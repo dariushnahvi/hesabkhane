@@ -229,12 +229,11 @@ object SmsInboxRepository {
         val pageSize = 500
         val maxRows = limit.coerceIn(1, 50_000)
         var offset = 0
-        var imported = 0
+        val batch = mutableListOf<Triple<String, String, Long>>()
 
-        // Read in stable date-ordered pages so a large inbox is not held in memory at once.
+        // Page the inbox cursor, then write the encrypted review queue only once.
         while (offset < maxRows) {
             val pageLimit = minOf(pageSize, maxRows - offset)
-            val batch = mutableListOf<Triple<String, String, Long>>()
             var pageCount = 0
             val cursor: Cursor? = context.contentResolver.query(
                 uri, projection, null, null,
@@ -253,10 +252,10 @@ object SmsInboxRepository {
                 }
             }
             if (pageCount == 0) break
-            if (batch.isNotEmpty()) imported += BankSmsProcessor.importMessages(context, batch)
             offset += pageCount
             if (pageCount < pageLimit) break
         }
+        val imported = if (batch.isEmpty()) 0 else BankSmsProcessor.importMessages(context, batch)
 
         val settings = LocalFinanceStore.loadBankSmsSettings(context)
         LocalFinanceStore.saveBankSmsSettings(
