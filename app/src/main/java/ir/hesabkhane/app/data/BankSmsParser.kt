@@ -8,7 +8,7 @@ import java.util.TimeZone
 object BankSmsClassifier {
     private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تایید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
     private val financialAuthCode = Regex(
-        "(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}رمز\\s*[:：]?\\s*[0-9]{4,8}",
+        "(?:شناسه\\s*(?:تأیید|تایید)\\s*برداشت\\s*از\\s*حساب\\s*شما|(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}رمز\\s*[:：]?\\s*[0-9]{4,8})",
         RegexOption.IGNORE_CASE
     )
     private val loginCode = Regex(
@@ -26,7 +26,7 @@ object BankSmsClassifier {
     private val failed = listOf("ناموفق", "انجام نشد", "عدم موفقیت", "لغو شد", "تراکنش نامعتبر")
     private val reversal = listOf("برگشت وجه", "بازگشت وجه", "عودت وجه", "برگشت تراکنش", "ابطال تراکنش")
     private val refund = listOf("استرداد", "مسترد شد", "عودت خرید", "برگشت خرید", "مرجوع شدن خرید")
-    private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا")
+    private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا", "حواله پل")
 
     fun classify(input: String): BankSmsKind {
         val text = BankSmsParser.normalize(input)
@@ -39,6 +39,7 @@ object BankSmsClassifier {
         if (failed.any(text::contains)) return BankSmsKind.FAILED
         if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
         if (refund.any(text::contains)) return BankSmsKind.REFUND
+        if (Regex("دریافت\\s*پل").containsMatchIn(text)) return BankSmsKind.TRANSFER_IN
 
         BankSmsParser.statementKind(text)?.let { return it }
 
@@ -205,8 +206,8 @@ object BankSmsParser {
     private val balancePattern = Regex("(?:موجودی(?!\\s*(?:قابل\\s*برداشت|مسدود))(?:\\s*(?:فعلی|پس\\s*از\\s*تراکنش))?|مانده(?:\\s*حساب)?)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val availablePattern = Regex("(?:موجودی\\s*قابل\\s*برداشت|قابل\\s*برداشت)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val blockedPattern = Regex("(?:موجودی\\s*مسدود|مبلغ\\s*مسدود|مسدودی)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
-    private val longCardPattern = Regex("(?<![0-9])(?:[0-9][ -]?){12,19}(?![0-9])")
-    private val cardPattern = Regex("(?:کارت|شماره\\s*کارت)?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
+    private val longCardPattern = Regex("(?:شماره\\s*کارت|کارت)\\s*[:：-]?\\s*(?:[0-9][ -]?){12,19}")
+    private val cardPattern = Regex("(?:شماره\\s*کارت|کارت)\\s*[:：-]?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
     private val referencePattern = Regex("(?:شماره\\s*پیگیری|پیگیری|شناسه\\s*(?:تراکنش|مرجع)?|مرجع)\\s*[:：=#-]?\\s*([A-Za-z0-9-]{4,})", RegexOption.IGNORE_CASE)
     private val datePattern = Regex("((?:13|14|19|20)[0-9]{2})[/.-]([0-9]{1,2})[/.-]([0-9]{1,2})(?:\\s+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?)?")
     private val blueDebitPattern = Regex(
@@ -219,7 +220,7 @@ object BankSmsParser {
         """(?s)^\s*[0-9][0-9.]{6,}\s*\n\s*([+-])\s*([0-9][0-9,٬٫.]*)\s*\n\s*[0-9]{1,2}/[0-9]{1,2}[_ ](?:[0-9]{1,2}):[0-9]{2}\s*\n\s*مانده\s*[:：]\s*([0-9][0-9,٬٫.]*)\s*$"""
     )
     private val statementAmountPattern = Regex(
-        """(?:^|\s)(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز)\s*[:：=]\s*([0-9][0-9,٬٫.]*)\s*([+-])?"""
+        """(?:^|\s)(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز|انتقالی?|حواله\s*پل|پایا|ساتنا)\s*[:：=]\s*([+-])?\s*([0-9][0-9,٬٫.]*)\s*([+-])?"""
     )
     private val promotionalPattern = Regex(
         """(لغو\s*[:：]?\s*11|کد\s*تخفیف|تخفیف.{0,30}خرید|قرعه.?کشی|پیشنهاد ویژه|اعتبار بانکی.{0,40}خرید|برای خرید.{0,40}تخفیف)""",
@@ -233,7 +234,10 @@ object BankSmsParser {
                 in '٠'..'٩' -> append(('0'.code + ch.code - '٠'.code).toChar())
                 'ي' -> append('ی')
                 'ك' -> append('ک')
-                '\u200c', '\u200f', '\ufeff' -> Unit
+                // Strip bidi/zero-width controls while preserving meaningful plus/minus signs.
+                '\u200c', '\u200e', '\u200f', '\ufeff', '\u061c',
+                '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+                '\u2066', '\u2067', '\u2068', '\u2069' -> Unit
                 else -> append(ch)
             }
         }
@@ -246,9 +250,15 @@ object BankSmsParser {
             return if (compact.groupValues[1] == "-") BankSmsKind.WITHDRAWAL else BankSmsKind.DEPOSIT
         }
         val statement = statementAmountPattern.find(text) ?: return null
+        val signedDirection = statement.groupValues[2].ifBlank { statement.groupValues[4] }
         return when (statement.groupValues[1]) {
             "یارانه", "واریز" -> BankSmsKind.DEPOSIT
             "برداشت" -> BankSmsKind.WITHDRAWAL
+            "انتقال", "انتقالی", "حواله پل", "پایا", "ساتنا" -> when (signedDirection) {
+                "+" -> BankSmsKind.TRANSFER_IN
+                "-" -> BankSmsKind.TRANSFER_OUT
+                else -> BankSmsKind.TRANSFER_OUT
+            }
             else -> BankSmsKind.PURCHASE
         }
     }
@@ -263,7 +273,7 @@ object BankSmsParser {
         availableBalance: Long?,
         blockedBalance: Long?
     ): Boolean {
-        if (kind == BankSmsKind.SECURITY_CODE || kind == BankSmsKind.NON_FINANCIAL) return false
+        if (kind in setOf(BankSmsKind.SECURITY_CODE, BankSmsKind.NON_FINANCIAL, BankSmsKind.FAILED)) return false
         if (promotionalPattern.containsMatchIn(text)) return false
 
         val hasValue = amount != null || reportedBalance != null ||
