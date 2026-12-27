@@ -880,7 +880,8 @@ private fun BankSmsReviewDialog(
     val canUpdateBalance = hasBalance && hasConvertibleBalance && selectedLink != null &&
         unit != BankSmsUnit.UNKNOWN && !isRegistered
     val canRegister = !isRegistered && !blockedKinds && !isRefundOrReversal && hasValidAmount &&
-        selectedLink != null && (!needsExternalConfirmation || externalTransfer) &&
+        selectedLink != null &&
+        (!needsExternalConfirmation || (selectedDirection != BankSmsDirection.UNKNOWN && externalTransfer)) &&
         (effectiveKind != BankSmsKind.ATM_WITHDRAWAL || !atmToWallet || wallets.any { it.id == destinationId })
     val canQueueRefundReview = !isRegistered && isRefundOrReversal && hasValidAmount && selectedLink != null
     val availableFinanceAccounts = financeAccounts.filter { account ->
@@ -1362,6 +1363,7 @@ private fun BankSmsReviewDialog(
                         record.amount == null && !hasBalance && !blockedKinds && !isRefundOrReversal ->
                             "مبلغ تراکنش در پیامک پیدا نشد؛ این پیامک را ثبت نکن و متن اصلی را بررسی کن."
                         selectedLink == null -> "یک حساب بانکی متصل را انتخاب کن یا اتصال جدید بساز."
+                        needsExternalConfirmation && selectedDirection == BankSmsDirection.UNKNOWN -> "جهت انتقال را مشخص کن؛ بدون تعیین واریز یا برداشت ثبت ممکن نیست."
                         needsExternalConfirmation && !externalTransfer -> "نوع انتقال را مشخص کن؛ انتقال داخلی در بخش تطبیق ثبت می‌شود."
                         effectiveKind == BankSmsKind.ATM_WITHDRAWAL && atmToWallet && wallets.none { it.id == destinationId } ->
                             "کیف پول مقصد را انتخاب کن."
