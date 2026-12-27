@@ -1,3 +1,10 @@
+Financial SMS bottom-navigation update (1.6.9):
+- Promoted the existing bank SMS center to a dedicated fifth bottom-navigation tab between Transactions and Accounts.
+- Added a live badge for records still pending review or marked suspicious; the badge count follows the same status definition as the home shortcut.
+- Kept the home dashboard shortcut, updated it to open the review queue, and removed the duplicate entry from More.
+- Bank/card management and account linking remain within the SMS area; no SMS parser, storage schema, ledger behavior or backup format changed.
+- versionCode 30 / versionName 1.6.9. No automated tests are run; CI build verification only.
+
 SMS review UX redesign and UI audit (1.6.8):
 - Replaced the compact bank-SMS AlertDialog with a scrollable Material 3 modal bottom sheet and pinned action footer.
 - Added inline bank-profile and bank-account-link creation, selectable linked-account cards, explicit Rial/Toman conversion, balance-only action, refund/manual-review path, ATM cash/wallet choice and actionable state hints.
