@@ -159,10 +159,10 @@ fun BankSmsAssistantScreen(
                     verticalAlignment=Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Text("مرکز پیامک‌های بانکی",fontWeight=FontWeight.Bold,
+                        Text("پیامک‌های مالی",fontWeight=FontWeight.Bold,
                             style=MaterialTheme.typography.titleLarge,
                             color=MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("مدیریت و بررسی پیامک‌های مالی در یک نگاه",
+                        Text("بررسی، تکمیل و تأیید پیامک‌های مالی در یک‌جا",
                             color=MaterialTheme.colorScheme.onPrimaryContainer,
                             style=MaterialTheme.typography.bodySmall)
                         Text("پردازش روی همین گوشی انجام می‌شود؛ ثبت مالی فقط با تأیید تو.",

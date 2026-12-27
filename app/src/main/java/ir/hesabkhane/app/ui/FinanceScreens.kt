@@ -678,15 +678,15 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("دستیار پیامک‌های بانکی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("پیامک‌های مالی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Surface(color = if (pendingCount > 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50)) {
-                    Text(pendingCount.toString() + " بررسی‌نشده", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    Text(pendingCount.toString() + " منتظر بررسی", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         fontSize = 10.sp, color = if (pendingCount > 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
             if (latest == null) {
-                Text("هنوز پیامکی وارد نشده است. پیامک بانک را با حساب‌خانه به اشتراک بگذار.",
+                Text("هنوز پیامک مالی در صف بررسی نیست. پیامک بانک را با حساب‌خانه به اشتراک بگذار یا صندوق ورودی را بررسی کن.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             } else {
                 Text(latest.bankName + " · " + latest.kind.name.replace('_', ' '), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
@@ -709,7 +709,7 @@ private fun BankSmsHomeCard(records: List<BankSmsRecord>, onOpen: () -> Unit) {
                 }
             }
             Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-                Text("مشاهده و بررسی پیامک‌ها")
+                Text("باز کردن صف بررسی")
             }
         }
     }
@@ -1377,7 +1377,6 @@ fun MoreScreen(onNavigate:(String)->Unit,onExportCsv:(String)->Unit) {
         Triple("دسته‌بندی‌ها","مدیریت دسته‌های مالی","CATEGORIES"),
         Triple("پشتیبان‌گیری و بازیابی","ذخیره و بازیابی امن اطلاعات","BACKUP"),
         Triple("تنظیمات","واحد پول، تقویم و حریم خصوصی","SETTINGS"),
-        Triple("مرکز پیامک‌های بانکی","مدیریت و بررسی پیامک‌های بانکی","BANK_SMS")
     )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),

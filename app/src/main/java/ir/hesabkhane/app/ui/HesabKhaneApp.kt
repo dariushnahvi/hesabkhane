@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -104,7 +106,7 @@ private enum class Screen(val title: String, val mark: String) {
     BILLS("قبض‌ها", "▣"),
     CATEGORIES("دسته‌بندی‌ها", "☷"),
     SETTINGS("تنظیمات", "⚙"),
-    BANK_SMS("مرکز پیامک‌ها", "▧"),
+    BANK_SMS("پیامک‌ها", "✉"),
     CAPITAL("سرمایه", "◈"),
     INSIGHTS("تحلیل هوشمند", "✦"),
     BACKUP("پشتیبان‌گیری", "↻")
@@ -214,6 +216,9 @@ fun HesabKhaneApp(
     }
     // Include opening balances and transfers in the headline total.
     val balance = accountBalances.values.sum()
+    val pendingSmsReviewCount = bankSmsRecords.count {
+        it.status == BankSmsStatus.PENDING || it.status == BankSmsStatus.SUSPICIOUS
+    }
 
     fun reloadAllData() {
         entries.clear()
@@ -1335,18 +1340,32 @@ fun HesabKhaneApp(
             androidx.compose.material3.Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    val primaryTabs = listOf(Screen.HOME, Screen.TRANSACTIONS, Screen.ACCOUNTS, Screen.MORE)
+                    val primaryTabs = listOf(Screen.HOME, Screen.TRANSACTIONS, Screen.BANK_SMS, Screen.ACCOUNTS, Screen.MORE)
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
                         tonalElevation = 2.dp
                     ) {
                         primaryTabs.forEach { screen ->
                             NavigationBarItem(
-                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.BANK_SMS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name, Screen.BACKUP.name)) {
+                                selected = if (currentScreen in setOf(Screen.SAVINGS.name, Screen.REPORTS.name, Screen.INSTALLMENTS.name, Screen.ASSETS.name, Screen.MARKET.name, Screen.BUDGETS.name, Screen.CASHFLOW.name, Screen.RECURRING.name, Screen.BILLS.name, Screen.CATEGORIES.name, Screen.SETTINGS.name, Screen.CAPITAL.name, Screen.INSIGHTS.name, Screen.BACKUP.name)) {
                                     screen == Screen.MORE
                                 } else currentScreen == screen.name,
                                 onClick = { currentScreen = screen.name },
-                                icon = { Text(screen.mark, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                                icon = {
+                                    if (screen == Screen.BANK_SMS && pendingSmsReviewCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge {
+                                                    Text(if (pendingSmsReviewCount > 99) "99+" else pendingSmsReviewCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Text(screen.mark, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    } else {
+                                        Text(screen.mark, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                },
                                 label = { Text(screen.title, style = MaterialTheme.typography.labelSmall) },
                                 alwaysShowLabel = true,
                                 colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
