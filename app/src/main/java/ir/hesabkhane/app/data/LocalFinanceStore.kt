@@ -399,8 +399,10 @@ object LocalFinanceStore {
                 direction=runCatching { BankSmsDirection.valueOf(item.optString("direction")) }.getOrElse {
                     when (runCatching { BankSmsKind.valueOf(item.optString("kind")) }.getOrDefault(BankSmsKind.UNKNOWN)) {
                         BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN -> BankSmsDirection.INFLOW
-                        BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
+                        BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL,
                         BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE -> BankSmsDirection.OUTFLOW
+                        // Older parser versions guessed TRANSFER_OUT from the word "انتقال".
+                        // Do not preserve that unsafe guess as an established direction.
                         else -> BankSmsDirection.UNKNOWN
                     }
                 },
