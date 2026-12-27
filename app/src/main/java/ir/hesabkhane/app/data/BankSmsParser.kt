@@ -8,7 +8,7 @@ import java.util.TimeZone
 object BankSmsClassifier {
     private val otp = Regex("(رمز\\s*(پویا|یکبار\\s*مصرف|ورود)|کد\\s*(تأیید|تایید|تاييد|فعال.?سازی)|رمز\\s*تراکنش|\\bOTP\\b|\\bCVV2\\b)", RegexOption.IGNORE_CASE)
     private val financialAuthCode = Regex(
-        "(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}رمز\\s*[:：]?\\s*[0-9]{4,8}",
+        "(?:شناسه\\s*(?:تأیید|تایید)\\s*برداشت\\s*از\\s*حساب\\s*شما|(?:خرید|انتقال|پرداخت)[\\s\\S]{0,180}(?:مبلغ\\s*[:：]?\\s*[0-9][0-9,٬٫.]*)?[\\s\\S]{0,60}رمز\\s*[:：]?\\s*[0-9]{4,8})",
         RegexOption.IGNORE_CASE
     )
     private val loginCode = Regex(
@@ -26,7 +26,7 @@ object BankSmsClassifier {
     private val failed = listOf("ناموفق", "انجام نشد", "عدم موفقیت", "لغو شد", "تراکنش نامعتبر")
     private val reversal = listOf("برگشت وجه", "بازگشت وجه", "عودت وجه", "برگشت تراکنش", "ابطال تراکنش")
     private val refund = listOf("استرداد", "مسترد شد", "عودت خرید", "برگشت خرید", "مرجوع شدن خرید")
-    private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا")
+    private val transfer = listOf("انتقال", "کارت به کارت", "پایا", "ساتنا", "شبا", "حواله پل")
 
     fun classify(input: String): BankSmsKind {
         val text = BankSmsParser.normalize(input)
@@ -39,6 +39,9 @@ object BankSmsClassifier {
         if (failed.any(text::contains)) return BankSmsKind.FAILED
         if (reversal.any(text::contains)) return BankSmsKind.REVERSAL
         if (refund.any(text::contains)) return BankSmsKind.REFUND
+        if (Regex("دریافت\\s*پل").containsMatchIn(text)) return BankSmsKind.TRANSFER_IN
+
+        if (Regex("به حساب شما\\\\s*(نشست|واریز شد)").containsMatchIn(text)) return BankSmsKind.DEPOSIT
 
         BankSmsParser.statementKind(text)?.let { return it }
 
@@ -52,6 +55,7 @@ object BankSmsClassifier {
             return if (text.contains("واریز") || text.contains("دریافت وجه")) BankSmsKind.TRANSFER_IN else BankSmsKind.TRANSFER_OUT
         }
         if (listOf("خرید", "پرداخت", "پوز", "POS", "قبض").any { text.contains(it, true) }) return BankSmsKind.PURCHASE
+        if (Regex("از حساب شما\\\\s*پرید").containsMatchIn(text)) return BankSmsKind.WITHDRAWAL
         if (text.contains("برداشت")) return BankSmsKind.WITHDRAWAL
         if (text.contains("واریز") || text.contains("دریافت وجه")) return BankSmsKind.DEPOSIT
         if (listOf("خوش آمد", "تبلیغ", "پیشنهاد ویژه", "خدمات غیرحضوری").any(text::contains)) return BankSmsKind.NON_FINANCIAL
@@ -205,8 +209,8 @@ object BankSmsParser {
     private val balancePattern = Regex("(?:موجودی(?!\\s*(?:قابل\\s*برداشت|مسدود))(?:\\s*(?:فعلی|پس\\s*از\\s*تراکنش))?|مانده(?:\\s*حساب)?)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val availablePattern = Regex("(?:موجودی\\s*قابل\\s*برداشت|قابل\\s*برداشت)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
     private val blockedPattern = Regex("(?:موجودی\\s*مسدود|مبلغ\\s*مسدود|مسدودی)\\s*[:：=]?\\s*([0-9][0-9,٬٫.]*)\\s*(ریال|تومان)?")
-    private val longCardPattern = Regex("(?<![0-9])(?:[0-9][ -]?){12,19}(?![0-9])")
-    private val cardPattern = Regex("(?:کارت|شماره\\s*کارت)?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
+    private val longCardPattern = Regex("(?:شماره\\s*کارت|کارت)\\s*[:：-]?\\s*(?:[0-9][ -]?){12,19}")
+    private val cardPattern = Regex("(?:شماره\\s*کارت|کارت)\\s*[:：-]?\\s*(?:\\*{2,}|x{2,}|X{2,}|[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?)([0-9]{4})")
     private val referencePattern = Regex("(?:شماره\\s*پیگیری|پیگیری|شناسه\\s*(?:تراکنش|مرجع)?|مرجع)\\s*[:：=#-]?\\s*([A-Za-z0-9-]{4,})", RegexOption.IGNORE_CASE)
     private val datePattern = Regex("((?:13|14|19|20)[0-9]{2})[/.-]([0-9]{1,2})[/.-]([0-9]{1,2})(?:\\s+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?)?")
     private val blueDebitPattern = Regex(
@@ -215,11 +219,14 @@ object BankSmsParser {
     private val blueExpensePattern = Regex(
         """(?:(?:پرداخت\s*قبض)|(?:شارژ))\s*([0-9][0-9,٬٫.]*)\s*(ریال|تومان)\s*(?:پرداخت\s*قبض|خرید\s*شارژ)\s+از حساب شما پرید"""
     )
+    private val blueCreditPattern = Regex(
+        """(?:مبلغ\s*)?([0-9][0-9,٬٫.]*)\s*(ریال|تومان)?\s+(?:به حساب شما نشست|به حساب شما واریز شد)"""
+    )
     private val compactStatementPattern = Regex(
         """(?s)^\s*[0-9][0-9.]{6,}\s*\n\s*([+-])\s*([0-9][0-9,٬٫.]*)\s*\n\s*[0-9]{1,2}/[0-9]{1,2}[_ ](?:[0-9]{1,2}):[0-9]{2}\s*\n\s*مانده\s*[:：]\s*([0-9][0-9,٬٫.]*)\s*$"""
     )
     private val statementAmountPattern = Regex(
-        """(?:^|\s)(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز)\s*[:：=]\s*([0-9][0-9,٬٫.]*)\s*([+-])?"""
+        """(?:^|\s)(خرید\s*شارژ|قبض(?:\s*(?:برق|آب|گاز|تلفن))?|یارانه|برداشت|واریز|انتقالی?|حواله\s*پل|پایا|ساتنا)\s*[:：=]?\s*([+-])?\s*([0-9][0-9,٬٫.]*)\s*([+-])?"""
     )
     private val promotionalPattern = Regex(
         """(لغو\s*[:：]?\s*11|کد\s*تخفیف|تخفیف.{0,30}خرید|قرعه.?کشی|پیشنهاد ویژه|اعتبار بانکی.{0,40}خرید|برای خرید.{0,40}تخفیف)""",
@@ -233,7 +240,10 @@ object BankSmsParser {
                 in '٠'..'٩' -> append(('0'.code + ch.code - '٠'.code).toChar())
                 'ي' -> append('ی')
                 'ك' -> append('ک')
-                '\u200c', '\u200f', '\ufeff' -> Unit
+                // Strip bidi/zero-width controls while preserving meaningful plus/minus signs.
+                '\u200c', '\u200e', '\u200f', '\ufeff', '\u061c',
+                '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+                '\u2066', '\u2067', '\u2068', '\u2069' -> Unit
                 else -> append(ch)
             }
         }
@@ -246,9 +256,15 @@ object BankSmsParser {
             return if (compact.groupValues[1] == "-") BankSmsKind.WITHDRAWAL else BankSmsKind.DEPOSIT
         }
         val statement = statementAmountPattern.find(text) ?: return null
+        val signedDirection = statement.groupValues[2].ifBlank { statement.groupValues[4] }
         return when (statement.groupValues[1]) {
             "یارانه", "واریز" -> BankSmsKind.DEPOSIT
             "برداشت" -> BankSmsKind.WITHDRAWAL
+            "انتقال", "انتقالی", "حواله پل", "پایا", "ساتنا" -> when (signedDirection) {
+                "+" -> BankSmsKind.TRANSFER_IN
+                "-" -> BankSmsKind.TRANSFER_OUT
+                else -> BankSmsKind.TRANSFER_OUT
+            }
             else -> BankSmsKind.PURCHASE
         }
     }
@@ -263,7 +279,7 @@ object BankSmsParser {
         availableBalance: Long?,
         blockedBalance: Long?
     ): Boolean {
-        if (kind == BankSmsKind.SECURITY_CODE || kind == BankSmsKind.NON_FINANCIAL) return false
+        if (kind in setOf(BankSmsKind.SECURITY_CODE, BankSmsKind.NON_FINANCIAL, BankSmsKind.FAILED)) return false
         if (promotionalPattern.containsMatchIn(text)) return false
 
         val hasValue = amount != null || reportedBalance != null ||
@@ -309,22 +325,73 @@ object BankSmsParser {
 
         val blueDebit = blueDebitPattern.find(text)
         val blueExpense = blueExpensePattern.find(text)
+        val blueCredit = blueCreditPattern.find(text)
         val compactStatement = compactStatementPattern.find(text)
         val accountStatement = statementAmountPattern.find(text)
         val amountMatch = if (kind == BankSmsKind.BALANCE) null else amountPattern.find(text)
         val amount = when {
             blueDebit != null -> parseNumber(blueDebit.groupValues[1])
             blueExpense != null -> parseNumber(blueExpense.groupValues[1])
+            blueCredit != null -> parseNumber(blueCredit.groupValues[1])
             compactStatement != null -> parseNumber(compactStatement.groupValues[2])
-            accountStatement != null -> parseNumber(accountStatement.groupValues[2])
+            accountStatement != null -> parseNumber(accountStatement.groupValues[3])
             else -> amountMatch?.groupValues?.getOrNull(1)?.let(::parseNumber)
         }
-        val explicitUnit = amountMatch?.groupValues?.getOrNull(2).orEmpty()
+        val financialKind = kind in setOf(
+            BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
+            BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL,
+            BankSmsKind.BANK_FEE, BankSmsKind.REFUND, BankSmsKind.REVERSAL
+        )
+        val bankTemplateMatched = blueDebit != null || blueExpense != null || blueCredit != null ||
+            compactStatement != null || accountStatement != null ||
+            listOf(
+                "مبلغ تراکنش", "نوع تراکنش", "وضعیت تراکنش", "رسید کارت به کارت",
+                "شماره پیگیری", "از حساب شما پرید", "کارت مبدا", "کارت مبدأ",
+                "حساب:", "مانده:", "موجودی:"
+            ).any { text.contains(it, ignoreCase = true) }
+        val explicitUnit = when {
+            blueDebit != null -> blueDebit.groupValues[2]
+            blueExpense != null -> blueExpense.groupValues[2]
+            blueCredit != null -> blueCredit.groupValues[2]
+            else -> amountMatch?.groupValues?.getOrNull(2).orEmpty()
+        }
+        val textualUnit = if (explicitUnit.isBlank()) inferUnit(text) else BankSmsUnit.UNKNOWN
+        val hasAnyCurrencyMarker = text.contains("ریال") || text.contains("تومان")
         val unit = when {
-            blueDebit != null -> parseUnit(blueDebit.groupValues[2])
-            blueExpense != null -> parseUnit(blueExpense.groupValues[2])
             explicitUnit.isNotBlank() -> parseUnit(explicitUnit)
-            else -> inferUnit(text)
+            textualUnit != BankSmsUnit.UNKNOWN -> textualUnit
+            // Do not infer Rial when both currencies occur in different fields, or when
+            // an amount is present but its currency is genuinely ambiguous.
+            profile != null && bankTemplateMatched && financialKind && amount != null &&
+                !hasAnyCurrencyMarker -> BankSmsUnit.RIAL
+            else -> BankSmsUnit.UNKNOWN
+        }
+        val unitSource = when {
+            explicitUnit == "ریال" -> BankSmsUnitSource.EXPLICIT_RIAL
+            explicitUnit == "تومان" -> BankSmsUnitSource.EXPLICIT_TOMAN
+            textualUnit == BankSmsUnit.RIAL -> BankSmsUnitSource.EXPLICIT_RIAL
+            textualUnit == BankSmsUnit.TOMAN -> BankSmsUnitSource.EXPLICIT_TOMAN
+            unit == BankSmsUnit.RIAL && profile != null && bankTemplateMatched ->
+                BankSmsUnitSource.BANK_DEFAULT_RIAL
+            else -> BankSmsUnitSource.UNKNOWN
+        }
+        val signedMarker = accountStatement?.groupValues?.get(2).orEmpty()
+            .ifBlank { accountStatement?.groupValues?.get(4).orEmpty() }
+            .ifBlank { compactStatement?.groupValues?.get(1).orEmpty() }
+        val direction = when {
+            blueDebit != null || blueExpense != null -> BankSmsDirection.OUTFLOW
+            blueCredit != null -> BankSmsDirection.INFLOW
+            signedMarker == "+" -> BankSmsDirection.INFLOW
+            signedMarker == "-" -> BankSmsDirection.OUTFLOW
+            kind in setOf(BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE) ->
+                BankSmsDirection.OUTFLOW
+            kind in setOf(BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN) ->
+                BankSmsDirection.INFLOW
+            kind == BankSmsKind.TRANSFER_OUT && listOf("واریز", "دریافت", "به حساب شما").any(text::contains) ->
+                BankSmsDirection.INFLOW
+            kind == BankSmsKind.TRANSFER_OUT && listOf("برداشت", "از حساب شما", "پرداخت").any(text::contains) ->
+                BankSmsDirection.OUTFLOW
+            else -> BankSmsDirection.UNKNOWN
         }
         val reported = balancePattern.find(text)?.let { parseNumber(it.groupValues[1]) }
             ?: compactStatement?.groupValues?.getOrNull(3)?.let(::parseNumber)
@@ -337,34 +404,41 @@ object BankSmsParser {
         val txAt = parseTransactionDate(text)
         val hasType = kind !in setOf(BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL, BankSmsKind.SECURITY_CODE)
         val hasValue = amount != null || reported != null || available != null || blocked != null
+        val templateMatched = bankTemplateMatched
+        val transferDirectionKnown = kind !in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) ||
+            direction != BankSmsDirection.UNKNOWN
         val confidence = when {
-            hasType && hasValue && unit != BankSmsUnit.UNKNOWN && profile != null -> BankSmsConfidence.HIGH
-            hasType && hasValue -> BankSmsConfidence.MEDIUM
+            profile != null && financialKind && amount != null && amount > 0L &&
+                unit != BankSmsUnit.UNKNOWN && templateMatched && transferDirectionKnown -> BankSmsConfidence.HIGH
+            hasType && amount != null && amount > 0L && unit != BankSmsUnit.UNKNOWN -> BankSmsConfidence.MEDIUM
             else -> BankSmsConfidence.LOW
         }
         val status = when {
-            kind == BankSmsKind.NON_FINANCIAL -> BankSmsStatus.IGNORED
-            kind == BankSmsKind.UNKNOWN || confidence == BankSmsConfidence.LOW -> BankSmsStatus.SUSPICIOUS
+            kind == BankSmsKind.NON_FINANCIAL || kind == BankSmsKind.FAILED -> BankSmsStatus.IGNORED
+            kind == BankSmsKind.UNKNOWN || confidence == BankSmsConfidence.LOW ||
+                (kind in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) && direction == BankSmsDirection.UNKNOWN) -> BankSmsStatus.SUSPICIOUS
             else -> BankSmsStatus.PENDING
         }
-        val financialKind = kind in setOf(BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL, BankSmsKind.TRANSFER_OUT,
-            BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE,
-            BankSmsKind.REFUND, BankSmsKind.REVERSAL)
-        val safe = financialKind && amount != null && amount > 0L && unit != BankSmsUnit.UNKNOWN
+        val safe = financialKind && amount != null && amount > 0L && unit != BankSmsUnit.UNKNOWN &&
+            (kind !in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) || direction != BankSmsDirection.UNKNOWN)
         val maskedText = longCardPattern.replace(text) { match ->
-            "•••• •••• •••• " + match.value.filter(Char::isDigit).takeLast(4)
+            "شماره کارت: •••• •••• •••• " + match.value.filter(Char::isDigit).takeLast(4)
         }
         val item = BankSmsRecord(
             id = fingerprint.take(32), fingerprint = fingerprint, sender = sender.take(120),
             bankId = profile?.id, bankName = profile?.bankName ?: "بانک شناسایی‌نشده", kind = kind,
-            amount = amount, amountUnit = unit, transactionAt = txAt, receivedAt = receivedAt,
+            amount = amount, amountUnit = unit, amountUnitSource = unitSource, direction = direction,
+            transactionAt = txAt, receivedAt = receivedAt,
             lastFourDigits = cardNumber, maskedAccountNumber = maskedAccount, reference = reference?.take(80),
             reportedBalance = reported, availableBalance = available, blockedBalance = blocked,
             confidence = confidence, status = status, rawText = maskedText.take(5000),
             note = when {
-                kind == BankSmsKind.FAILED -> "تراکنش ناموفق است و قابل ثبت در دفتر نیست."
                 kind == BankSmsKind.BALANCE -> "موجودی بانک جدا از ماندهٔ دفتر نگه‌داری می‌شود."
+                kind in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) && direction == BankSmsDirection.UNKNOWN ->
+                    "جهت انتقال از متن پیامک قطعی نیست؛ پیش از ثبت، واریز یا برداشت را انتخاب کن."
                 unit == BankSmsUnit.UNKNOWN && amount != null -> "واحد پول مشخص نشد؛ پیش از ثبت، واحد را تعیین کن."
+                unitSource == BankSmsUnitSource.BANK_DEFAULT_RIAL ->
+                    "واحد ریال از قالب بانکی شناخته‌شده استنباط شد؛ پیش از ثبت بررسی کن."
                 profile == null -> "بانک شناسایی نشد؛ بانک و حساب را دستی متصل کن."
                 else -> ""
             }

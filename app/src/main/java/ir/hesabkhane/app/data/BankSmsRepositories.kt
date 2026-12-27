@@ -95,6 +95,8 @@ object BankSmsProcessor {
                         kind = row.kind,
                         amount = row.amount,
                         amountUnit = row.amountUnit,
+                        amountUnitSource = row.amountUnitSource,
+                        direction = row.direction,
                         transactionAt = row.transactionAt ?: old.transactionAt,
                         lastFourDigits = row.lastFourDigits ?: old.lastFourDigits,
                         maskedAccountNumber = row.maskedAccountNumber ?: old.maskedAccountNumber,
@@ -222,31 +224,48 @@ object SmsInboxRepository {
     fun hasReceivePermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
-    fun scanLatest(context: Context, limit: Int = 500): Int {
+    fun scanLatest(context: Context, limit: Int = 20_000): Int {
         check(hasReadPermission(context)) { "برای خواندن صندوق پیامک، مجوز READ_SMS لازم است." }
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE)
+        val pageSize = 500
+        val maxRows = limit.coerceIn(1, 50_000)
+        var offset = 0
         val batch = mutableListOf<Triple<String, String, Long>>()
-        val cursor: Cursor? = context.contentResolver.query(
-            uri, projection, null, null, Telephony.Sms.DATE + " DESC LIMIT " + limit.coerceIn(1, 500)
-        )
-        cursor?.use { rows ->
-            val addressIndex = rows.getColumnIndex(Telephony.Sms.ADDRESS)
-            val bodyIndex = rows.getColumnIndex(Telephony.Sms.BODY)
-            val dateIndex = rows.getColumnIndex(Telephony.Sms.DATE)
-            while (rows.moveToNext()) {
-                val sender = if (addressIndex >= 0) rows.getString(addressIndex).orEmpty() else ""
-                val body = if (bodyIndex >= 0) rows.getString(bodyIndex).orEmpty() else ""
-                val received = if (dateIndex >= 0) rows.getLong(dateIndex) else System.currentTimeMillis()
-                if (body.isNotBlank()) batch += Triple(sender, body, received)
+
+        // Page the inbox cursor, then write the encrypted review queue only once.
+        while (offset < maxRows) {
+            val pageLimit = minOf(pageSize, maxRows - offset)
+            var pageCount = 0
+            val cursor: Cursor? = context.contentResolver.query(
+                uri, projection, null, null,
+                Telephony.Sms.DATE + " DESC LIMIT " + pageLimit + " OFFSET " + offset
+            )
+            cursor?.use { rows ->
+                val addressIndex = rows.getColumnIndex(Telephony.Sms.ADDRESS)
+                val bodyIndex = rows.getColumnIndex(Telephony.Sms.BODY)
+                val dateIndex = rows.getColumnIndex(Telephony.Sms.DATE)
+                while (rows.moveToNext()) {
+                    pageCount++
+                    val sender = if (addressIndex >= 0) rows.getString(addressIndex).orEmpty() else ""
+                    val body = if (bodyIndex >= 0) rows.getString(bodyIndex).orEmpty() else ""
+                    val received = if (dateIndex >= 0) rows.getLong(dateIndex) else System.currentTimeMillis()
+                    if (body.isNotBlank()) batch += Triple(sender, body, received)
+                }
             }
+            if (pageCount == 0) break
+            offset += pageCount
+            if (pageCount < pageLimit) break
         }
-        val imported = BankSmsProcessor.importMessages(context, batch)
+        val imported = if (batch.isEmpty()) 0 else BankSmsProcessor.importMessages(context, batch)
+
         val settings = LocalFinanceStore.loadBankSmsSettings(context)
-        LocalFinanceStore.saveBankSmsSettings(context, settings.copy(lastInboxScanAt = System.currentTimeMillis(), lastInboxCount = imported))
+        LocalFinanceStore.saveBankSmsSettings(
+            context,
+            settings.copy(lastInboxScanAt = System.currentTimeMillis(), lastInboxCount = imported)
+        )
         return imported
-    }
-}
+    }}
 
 class SmsTransactionReviewViewModel(private val context: Context) {
     fun importShared(sender: String, body: String): BankSmsRecord? =

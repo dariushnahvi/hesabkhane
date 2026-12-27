@@ -753,7 +753,8 @@ fun TransactionsScreen(
     val filteredEntries = entries.filter { entry ->
         val matchesQuery = query.isBlank() ||
             entry.title.contains(query.trim(), ignoreCase = true) ||
-            entry.category.contains(query.trim(), ignoreCase = true)
+            entry.category.contains(query.trim(), ignoreCase = true) ||
+            entry.note.contains(query.trim(), ignoreCase = true)
         val matchesKind = kindFilter == "all" ||
             (kindFilter == "income" && entry.isIncome) ||
             (kindFilter == "expense" && !entry.isIncome)
@@ -1563,6 +1564,10 @@ private fun EntryRow(entry: FinanceEntry, accountName: String, onEdit: (() -> Un
                 Text(entry.title, fontWeight = FontWeight.SemiBold)
                 Text(listOf(entry.category, accountName, formatDate(entry.createdAt)).filter { it.isNotBlank() }.joinToString(" · "),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                if (entry.note.isNotBlank()) {
+                    Text(entry.note, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${if (entry.isIncome) "+" else "−"}${MoneyFormat.formatTomanWithWords(entry.amount)}",

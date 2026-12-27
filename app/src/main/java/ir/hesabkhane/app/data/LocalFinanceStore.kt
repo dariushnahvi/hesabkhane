@@ -36,7 +36,8 @@ object LocalFinanceStore {
                         createdAt = item.optLong("createdAt"),
                         accountId = item.optString("accountId", "cash-default"),
                         installmentPlanId = if (item.isNull("installmentPlanId")) null
-                            else item.optString("installmentPlanId").takeIf(String::isNotBlank)
+                            else item.optString("installmentPlanId").takeIf(String::isNotBlank),
+                        note = item.optString("note")
                     )
                 )
             }
@@ -55,6 +56,7 @@ object LocalFinanceStore {
                 put("createdAt", entry.createdAt)
                 put("accountId", entry.accountId)
                 put("installmentPlanId", entry.installmentPlanId)
+                put("note", entry.note)
             })
         }
         writeValue(context, "entries", array.toString())
@@ -393,6 +395,17 @@ object LocalFinanceStore {
                 kind=runCatching { BankSmsKind.valueOf(item.optString("kind")) }.getOrDefault(BankSmsKind.UNKNOWN),
                 amount=nullableLong(item,"amount"),
                 amountUnit=runCatching { BankSmsUnit.valueOf(item.optString("amountUnit")) }.getOrDefault(BankSmsUnit.UNKNOWN),
+                amountUnitSource=runCatching { BankSmsUnitSource.valueOf(item.optString("amountUnitSource")) }.getOrDefault(BankSmsUnitSource.UNKNOWN),
+                direction=runCatching { BankSmsDirection.valueOf(item.optString("direction")) }.getOrElse {
+                    when (runCatching { BankSmsKind.valueOf(item.optString("kind")) }.getOrDefault(BankSmsKind.UNKNOWN)) {
+                        BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN -> BankSmsDirection.INFLOW
+                        BankSmsKind.PURCHASE, BankSmsKind.WITHDRAWAL,
+                        BankSmsKind.ATM_WITHDRAWAL, BankSmsKind.BANK_FEE -> BankSmsDirection.OUTFLOW
+                        // Older parser versions guessed TRANSFER_OUT from the word "انتقال".
+                        // Do not preserve that unsafe guess as an established direction.
+                        else -> BankSmsDirection.UNKNOWN
+                    }
+                },
                 transactionAt=nullableLong(item,"transactionAt"),receivedAt=item.optLong("receivedAt"),
                 lastFourDigits=item.optString("lastFourDigits").takeIf(String::isNotBlank),
                 maskedAccountNumber=item.optString("maskedAccountNumber").takeIf(String::isNotBlank),
@@ -406,17 +419,20 @@ object LocalFinanceStore {
                 linkedFinanceEntryId=item.optString("linkedFinanceEntryId").takeIf(String::isNotBlank),
                 linkedTransferId=item.optString("linkedTransferId").takeIf(String::isNotBlank),
                 reversalOfEntryId=item.optString("reversalOfEntryId").takeIf(String::isNotBlank),
+                category=item.optString("category"),
+                description=item.optString("description"),
                 note=item.optString("note")
             )
         }
 
     fun saveBankSmsRecords(context: Context, records: List<BankSmsRecord>) {
         val array=JSONArray()
-        records.take(500).forEach { record -> array.put(JSONObject().apply {
+        records.forEach { record -> array.put(JSONObject().apply {
             put("id",record.id);put("fingerprint",record.fingerprint);put("sender",record.sender)
             put("bankId",record.bankId ?: JSONObject.NULL);put("bankName",record.bankName)
             put("kind",record.kind.name);put("amount",record.amount ?: JSONObject.NULL)
-            put("amountUnit",record.amountUnit.name);put("transactionAt",record.transactionAt ?: JSONObject.NULL)
+            put("amountUnit",record.amountUnit.name);put("amountUnitSource",record.amountUnitSource.name)
+            put("direction",record.direction.name);put("transactionAt",record.transactionAt ?: JSONObject.NULL)
             put("receivedAt",record.receivedAt);put("lastFourDigits",record.lastFourDigits ?: JSONObject.NULL)
             put("maskedAccountNumber",record.maskedAccountNumber ?: JSONObject.NULL);put("reference",record.reference ?: JSONObject.NULL)
             put("reportedBalance",record.reportedBalance ?: JSONObject.NULL);put("availableBalance",record.availableBalance ?: JSONObject.NULL)
@@ -425,7 +441,8 @@ object LocalFinanceStore {
             put("matchedBankAccountId",record.matchedBankAccountId ?: JSONObject.NULL)
             put("linkedFinanceEntryId",record.linkedFinanceEntryId ?: JSONObject.NULL)
             put("linkedTransferId",record.linkedTransferId ?: JSONObject.NULL)
-            put("reversalOfEntryId",record.reversalOfEntryId ?: JSONObject.NULL);put("note",record.note)
+            put("reversalOfEntryId",record.reversalOfEntryId ?: JSONObject.NULL)
+            put("category",record.category);put("description",record.description);put("note",record.note)
         }) }
         writeValue(context,"bankSmsRecords",array.toString())
     }
@@ -859,6 +876,7 @@ object LocalFinanceStore {
                 put("createdAt", entry.createdAt)
                 put("accountId", entry.accountId)
                 put("installmentPlanId", entry.installmentPlanId)
+                put("note", entry.note)
             })
         }
     }.toString()
@@ -957,7 +975,7 @@ object LocalFinanceStore {
     }.toString()
 
     private fun bankSmsRecordsJson(records: List<BankSmsRecord>): String = JSONArray().apply {
-        records.take(500).forEach { record ->
+        records.forEach { record ->
             put(JSONObject().apply {
                 put("id", record.id)
                 put("fingerprint", record.fingerprint)
@@ -967,6 +985,8 @@ object LocalFinanceStore {
                 put("kind", record.kind.name)
                 put("amount", record.amount ?: JSONObject.NULL)
                 put("amountUnit", record.amountUnit.name)
+                put("amountUnitSource", record.amountUnitSource.name)
+                put("direction", record.direction.name)
                 put("transactionAt", record.transactionAt ?: JSONObject.NULL)
                 put("receivedAt", record.receivedAt)
                 put("lastFourDigits", record.lastFourDigits ?: JSONObject.NULL)
@@ -982,6 +1002,8 @@ object LocalFinanceStore {
                 put("linkedFinanceEntryId", record.linkedFinanceEntryId ?: JSONObject.NULL)
                 put("linkedTransferId", record.linkedTransferId ?: JSONObject.NULL)
                 put("reversalOfEntryId", record.reversalOfEntryId ?: JSONObject.NULL)
+                put("category", record.category)
+                put("description", record.description)
                 put("note", record.note)
             })
         }

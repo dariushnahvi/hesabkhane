@@ -8,7 +8,8 @@ data class FinanceEntry(
     val category: String,
     val createdAt: Long,
     val accountId: String = "cash-default",
-    val installmentPlanId: String? = null
+    val installmentPlanId: String? = null,
+    val note: String = ""
 )
 
 data class SavingGoal(
