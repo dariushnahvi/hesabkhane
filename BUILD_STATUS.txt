@@ -1,3 +1,12 @@
+Financial SMS engine hardening (1.7.0):
+- Filters Bank Melli withdrawal-authorization notices and failed operations out of the transaction review queue; adds a Blue credit template and sign-aware transfer direction.
+- Normalizes bidi control marks while preserving plus/minus signs; card last-four extraction now requires an explicit card label.
+- Persists amount-unit provenance (explicit Rial/Toman, bank-template Rial default, manual override), transaction direction, user category and description.
+- Review sheet lets the user resolve ambiguous direction and enter category/description; the description is saved as a ledger note and is searchable/displayed in transaction rows.
+- Adds local-day Today, rolling 6-hour and rolling 7-day filters; inbox scanning now uses 500-row pages up to 20,000 SMS.
+- Removes 500-record caps from SMS storage and backup. Existing encrypted JSON storage remains in place; Room/SQLite migration is still future work.
+- versionCode 31 / versionName 1.7.0. No automated tests are run; CI build verification only.
+
 Financial SMS bottom-navigation update (1.6.9):
 - Promoted the existing bank SMS center to a dedicated fifth bottom-navigation tab between Transactions and Accounts.
 - Added a live badge for records still pending review or marked suspicious; the badge count follows the same status definition as the home shortcut.
