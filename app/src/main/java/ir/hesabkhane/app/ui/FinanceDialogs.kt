@@ -133,6 +133,7 @@ fun EntryDialog(
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var amount by rememberSaveable(initial?.id) { mutableStateOf(initial?.amount?.toString().orEmpty()) }
     var category by rememberSaveable(initial?.id) { mutableStateOf(initial?.category.orEmpty()) }
+    var note by rememberSaveable(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
     var isIncome by rememberSaveable(initial?.id) { mutableStateOf(initial?.isIncome ?: false) }
     var accountId by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id.orEmpty())
@@ -178,6 +179,7 @@ fun EntryDialog(
                     Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, label = { Text("توضیحات") }, minLines = 2)
                 if (category.isBlank() && suggestedCategory != null) {
                     TextButton(onClick = { category = suggestedCategory }) {
                         Text("پیشنهاد هوشمند: " + suggestedCategory, fontSize = 11.sp)
@@ -206,7 +208,8 @@ fun EntryDialog(
                                 category = category.trim().ifBlank { suggestedCategory ?: "متفرقه" },
                                 createdAt = transactionDate,
                                 accountId = accountId,
-                                installmentPlanId = initial?.installmentPlanId
+                                installmentPlanId = initial?.installmentPlanId,
+                                note = note.trim()
                             )
                         )
                     }
