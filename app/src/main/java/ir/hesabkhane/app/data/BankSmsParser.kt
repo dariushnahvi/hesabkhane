@@ -349,10 +349,13 @@ object BankSmsParser {
             else -> amountMatch?.groupValues?.getOrNull(2).orEmpty()
         }
         val textualUnit = if (explicitUnit.isBlank()) inferUnit(text) else BankSmsUnit.UNKNOWN
+        val hasAnyCurrencyMarker = text.contains("ریال") || text.contains("تومان")
         val unit = when {
             explicitUnit.isNotBlank() -> parseUnit(explicitUnit)
             textualUnit != BankSmsUnit.UNKNOWN -> textualUnit
-            profile != null && financialKind && amount != null -> BankSmsUnit.RIAL
+            // Do not infer Rial when both currencies occur in different fields, or when
+            // an amount is present but its currency is genuinely ambiguous.
+            profile != null && financialKind && amount != null && !hasAnyCurrencyMarker -> BankSmsUnit.RIAL
             else -> BankSmsUnit.UNKNOWN
         }
         val unitSource = when {
