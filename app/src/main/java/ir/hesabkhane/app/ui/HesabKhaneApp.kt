@@ -55,6 +55,8 @@ import ir.hesabkhane.app.data.BankSmsSettings
 import ir.hesabkhane.app.data.BankSmsKind
 import ir.hesabkhane.app.data.BankSmsStatus
 import ir.hesabkhane.app.data.BankSmsUnit
+import ir.hesabkhane.app.data.BankSmsUnitSource
+import ir.hesabkhane.app.data.BankSmsDirection
 import ir.hesabkhane.app.data.BankSmsTransferPair
 import ir.hesabkhane.app.data.BankSmsProcessor
 import ir.hesabkhane.app.data.SmsInboxRepository
@@ -981,7 +983,11 @@ fun HesabKhaneApp(
         val amount=BankSmsParser.toToman(rawAmount,unit)
         if(amount==null||amount<=0L) { message="مبلغ یا واحد پول پیامک معتبر نیست."; return }
         val transactionAt=record.transactionAt ?: record.receivedAt
-        val normalizedRecord=record.copy(matchedBankAccountId=link.id)
+        val normalizedRecord=record.copy(
+            matchedBankAccountId=link.id,
+            amountUnit=unit,
+            amountUnitSource=if(unit!=record.amountUnit) BankSmsUnitSource.MANUAL else record.amountUnitSource
+        )
         if(record.kind in setOf(BankSmsKind.REFUND,BankSmsKind.REVERSAL)) {
             // Amount and date alone are not a safe link to an original expense.
             // Keep the bank message pending manual review instead of editing an unrelated expense.
@@ -1024,10 +1030,14 @@ fun HesabKhaneApp(
                 BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN,BankSmsKind.ATM_WITHDRAWAL,BankSmsKind.BANK_FEE)) {
             message="نوع پیامک هنوز برای ثبت مالی پشتیبانی نمی‌شود."; return
         }
-        val isIncome=record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)
+        val isIncome=when(record.direction) {
+            BankSmsDirection.INFLOW -> true
+            BankSmsDirection.OUTFLOW -> false
+            BankSmsDirection.UNKNOWN -> record.kind in setOf(BankSmsKind.DEPOSIT,BankSmsKind.TRANSFER_IN)
+        }
         val ledgerBefore=calculateAccountBalance(financeAccount,entries,transfers)
         val ledgerWasInsufficient=!isIncome && amount>ledgerBefore
-        val category=when(record.kind) {
+        val defaultCategory=when(record.kind) {
             BankSmsKind.PURCHASE -> "خرید و پرداخت"
             BankSmsKind.WITHDRAWAL -> "برداشت"
             BankSmsKind.TRANSFER_OUT -> "انتقال پرداختی"
@@ -1037,8 +1047,11 @@ fun HesabKhaneApp(
             BankSmsKind.BANK_FEE -> "کارمزد بانکی"
             else -> "تراکنش بانکی"
         }
-        val entry=FinanceEntry(UUID.randomUUID().toString(),"پیامک بانکی: $category",amount,isIncome,category,
-            transactionAt,financeAccount.id)
+        val category=record.category.trim().ifBlank { defaultCategory }
+        val entry=FinanceEntry(
+            UUID.randomUUID().toString(),"پیامک بانکی: $category",amount,isIncome,category,
+            transactionAt,financeAccount.id,note=record.description.trim()
+        )
         val nextEntries=listOf(entry)+entries
         val nextRecords=LocalFinanceStore.loadBankSmsRecords(context).map { row ->
             if(row.id==record.id) normalizedRecord.copy(
