@@ -8,6 +8,8 @@ enum class BankSmsKind {
 enum class BankSmsConfidence { HIGH, MEDIUM, LOW }
 enum class BankSmsStatus { PENDING, REGISTERED, IGNORED, SUSPICIOUS }
 enum class BankSmsUnit { TOMAN, RIAL, UNKNOWN }
+enum class BankSmsUnitSource { EXPLICIT_RIAL, EXPLICIT_TOMAN, BANK_DEFAULT_RIAL, MANUAL, UNKNOWN }
+enum class BankSmsDirection { INFLOW, OUTFLOW, UNKNOWN }
 
 data class BankProfile(
     val id: String,
@@ -47,6 +49,8 @@ data class BankSmsRecord(
     val kind: BankSmsKind = BankSmsKind.UNKNOWN,
     val amount: Long? = null,
     val amountUnit: BankSmsUnit = BankSmsUnit.UNKNOWN,
+    val amountUnitSource: BankSmsUnitSource = BankSmsUnitSource.UNKNOWN,
+    val direction: BankSmsDirection = BankSmsDirection.UNKNOWN,
     val transactionAt: Long? = null,
     val receivedAt: Long,
     val lastFourDigits: String? = null,
@@ -62,6 +66,8 @@ data class BankSmsRecord(
     val linkedFinanceEntryId: String? = null,
     val linkedTransferId: String? = null,
     val reversalOfEntryId: String? = null,
+    val category: String = "",
+    val description: String = "",
     val note: String = ""
 )
 
