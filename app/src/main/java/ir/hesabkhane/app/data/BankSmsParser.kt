@@ -55,6 +55,7 @@ object BankSmsClassifier {
             return if (text.contains("واریز") || text.contains("دریافت وجه")) BankSmsKind.TRANSFER_IN else BankSmsKind.TRANSFER_OUT
         }
         if (listOf("خرید", "پرداخت", "پوز", "POS", "قبض").any { text.contains(it, true) }) return BankSmsKind.PURCHASE
+        if (Regex("از حساب شما\\\\s*پرید").containsMatchIn(text)) return BankSmsKind.WITHDRAWAL
         if (text.contains("برداشت")) return BankSmsKind.WITHDRAWAL
         if (text.contains("واریز") || text.contains("دریافت وجه")) return BankSmsKind.DEPOSIT
         if (listOf("خوش آمد", "تبلیغ", "پیشنهاد ویژه", "خدمات غیرحضوری").any(text::contains)) return BankSmsKind.NON_FINANCIAL
