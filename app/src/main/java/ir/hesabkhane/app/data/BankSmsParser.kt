@@ -342,6 +342,13 @@ object BankSmsParser {
             BankSmsKind.DEPOSIT, BankSmsKind.TRANSFER_IN, BankSmsKind.ATM_WITHDRAWAL,
             BankSmsKind.BANK_FEE, BankSmsKind.REFUND, BankSmsKind.REVERSAL
         )
+        val bankTemplateMatched = blueDebit != null || blueExpense != null || blueCredit != null ||
+            compactStatement != null || accountStatement != null ||
+            listOf(
+                "مبلغ تراکنش", "نوع تراکنش", "وضعیت تراکنش", "رسید کارت به کارت",
+                "شماره پیگیری", "از حساب شما پرید", "کارت مبدا", "کارت مبدأ",
+                "حساب:", "مانده:", "موجودی:"
+            ).any { text.contains(it, ignoreCase = true) }
         val explicitUnit = when {
             blueDebit != null -> blueDebit.groupValues[2]
             blueExpense != null -> blueExpense.groupValues[2]
@@ -355,7 +362,8 @@ object BankSmsParser {
             textualUnit != BankSmsUnit.UNKNOWN -> textualUnit
             // Do not infer Rial when both currencies occur in different fields, or when
             // an amount is present but its currency is genuinely ambiguous.
-            profile != null && financialKind && amount != null && !hasAnyCurrencyMarker -> BankSmsUnit.RIAL
+            profile != null && bankTemplateMatched && financialKind && amount != null &&
+                !hasAnyCurrencyMarker -> BankSmsUnit.RIAL
             else -> BankSmsUnit.UNKNOWN
         }
         val unitSource = when {
@@ -363,7 +371,8 @@ object BankSmsParser {
             explicitUnit == "تومان" -> BankSmsUnitSource.EXPLICIT_TOMAN
             textualUnit == BankSmsUnit.RIAL -> BankSmsUnitSource.EXPLICIT_RIAL
             textualUnit == BankSmsUnit.TOMAN -> BankSmsUnitSource.EXPLICIT_TOMAN
-            unit == BankSmsUnit.RIAL && profile != null -> BankSmsUnitSource.BANK_DEFAULT_RIAL
+            unit == BankSmsUnit.RIAL && profile != null && bankTemplateMatched ->
+                BankSmsUnitSource.BANK_DEFAULT_RIAL
             else -> BankSmsUnitSource.UNKNOWN
         }
         val signedMarker = accountStatement?.groupValues?.get(2).orEmpty()
@@ -395,8 +404,7 @@ object BankSmsParser {
         val txAt = parseTransactionDate(text)
         val hasType = kind !in setOf(BankSmsKind.UNKNOWN, BankSmsKind.NON_FINANCIAL, BankSmsKind.SECURITY_CODE)
         val hasValue = amount != null || reported != null || available != null || blocked != null
-        val templateMatched = blueDebit != null || blueExpense != null || blueCredit != null ||
-            compactStatement != null || accountStatement != null || amountMatch != null
+        val templateMatched = bankTemplateMatched
         val transferDirectionKnown = kind !in setOf(BankSmsKind.TRANSFER_IN, BankSmsKind.TRANSFER_OUT) ||
             direction != BankSmsDirection.UNKNOWN
         val confidence = when {
