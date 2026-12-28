@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hesabkhane.app.data.BillReminder
 import ir.hesabkhane.app.data.FinanceAccount
+import ir.hesabkhane.app.data.IranianCategoryCatalog
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.RecurringTransaction
 import ir.hesabkhane.app.data.UserSettings
@@ -301,15 +302,46 @@ fun BillDialog(
 @Composable
 fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(String)->Unit) {
     var newCategory by rememberSaveable{mutableStateOf("")}
+    var showDefaults by rememberSaveable{mutableStateOf(false)}
     var pendingCategoryDelete by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
-            Text("دسته‌بندی‌های سفارشی",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Text("دسته‌بندی‌ها",fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=10.dp))
+            Text("دسته‌های آماده برای هزینه و درآمد همراه با مترادف‌های فارسی در پیشنهاد و جست‌وجو استفاده می‌شوند.",
+                color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+            TextButton(onClick={showDefaults=!showDefaults}) {
+                Text(if(showDefaults)"پنهان‌کردن دسته‌های آماده" else
+                    "مشاهده " + IranianCategoryCatalog.expenseGroups.size + " دسته هزینه و " +
+                        IranianCategoryCatalog.incomeGroups.size + " دسته درآمد")
+            }
+        }
+        if(showDefaults) {
+            item { Text("دسته‌های هزینه",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp)) }
+            items(IranianCategoryCatalog.expenseGroups,key={"expense-"+it.id}) { group ->
+                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(group.name,fontWeight=FontWeight.SemiBold)
+                        Text(group.subcategories.joinToString("، "){it.name},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                    }
+                }
+            }
+            item { Text("دسته‌های درآمد",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp)) }
+            items(IranianCategoryCatalog.incomeGroups,key={"income-"+it.id}) { group ->
+                Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(group.name,fontWeight=FontWeight.SemiBold)
+                        Text(group.subcategories.joinToString("، "){it.name},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Text("دسته‌بندی‌های شخصی",fontSize=17.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
             OutlinedTextField(newCategory,{newCategory=it},label={Text("نام دسته‌بندی جدید")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Button(onClick={if(newCategory.isNotBlank()) {onAdd(newCategory.trim());newCategory=""}},
                 enabled=newCategory.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن دسته‌بندی")}
         }
-        if(categories.isEmpty()) item { Text("هنوز دسته‌بندی سفارشی وجود ندارد.",color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(12.dp)) }
+        if(categories.isEmpty()) item { Text("هنوز دسته‌بندی شخصی وجود ندارد.",color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(12.dp)) }
         items(categories.distinct(),key={it}) { category ->
             Card(colors=CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),shape=RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -321,14 +353,13 @@ fun CategoriesScreen(categories:List<String>,onAdd:(String)->Unit,onDelete:(Stri
     }
     pendingCategoryDelete?.let { category ->
         ConfirmActionDialog(
-            title = "حذف دسته‌بندی سفارشی؟",
+            title = "حذف دسته‌بندی شخصی؟",
             message = "دسته‌بندی «" + category + "» از گزینه‌های جدید حذف می‌شود؛ تراکنش‌های قبلی بدون تغییر باقی می‌مانند.",
             onDismiss = { pendingCategoryDelete = null },
             onConfirm = { pendingCategoryDelete = null; onDelete(category) }
         )
     }
 }
-
 @Composable
 fun SettingsScreen(
     settings:UserSettings,
