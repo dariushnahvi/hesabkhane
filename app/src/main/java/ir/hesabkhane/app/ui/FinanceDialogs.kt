@@ -1,12 +1,14 @@
 package ir.hesabkhane.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +41,7 @@ import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.IranianCategoryCatalog
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
 import ir.hesabkhane.app.data.SmartFinanceEngine
@@ -138,12 +141,14 @@ fun EntryDialog(
     var accountId by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id.orEmpty())
     }
+    var showAllCategories by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var transactionDate by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.createdAt ?: System.currentTimeMillis())
     }
     var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
-    val suggestedCategory = SmartFinanceEngine.suggestCategory(title,isIncome)
+    val categorySuggestion = SmartFinanceEngine.suggestCategoryDetails(title,isIncome)
+    val quickCategoryOptions = (categories.distinct().take(4) + IranianCategoryCatalog.quickChoices(isIncome).take(4)).distinct()
     val validationMessage = when {
         title.isBlank() -> "عنوان تراکنش را وارد کن."
         parsed == null -> "مبلغ را با رقم معتبر وارد کن."
@@ -179,13 +184,34 @@ fun EntryDialog(
                     Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
-                OutlinedTextField(note, { note = it }, label = { Text("توضیحات") }, minLines = 2)
-                if (category.isBlank() && suggestedCategory != null) {
-                    TextButton(onClick = { category = suggestedCategory }) {
-                        Text("پیشنهاد هوشمند: " + suggestedCategory, fontSize = 11.sp)
+                Box {
+                    TextButton(onClick = { showAllCategories = true }) {
+                        Text("انتخاب از دسته‌ها و زیردسته‌های آماده", fontSize = 11.sp)
+                    }
+                    DropdownMenu(
+                        expanded = showAllCategories,
+                        onDismissRequest = { showAllCategories = false },
+                        modifier = Modifier.heightIn(max = 340.dp)
+                    ) {
+                        IranianCategoryCatalog.allOptions(isIncome).forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option, fontSize = 11.sp) },
+                                onClick = { category = option; showAllCategories = false }
+                            )
+                        }
                     }
                 }
-                categories.distinct().take(6).chunked(3).forEach { group ->
+                OutlinedTextField(note, { note = it }, label = { Text("توضیحات") }, minLines = 2)
+                if (category.isBlank() && categorySuggestion != null) {
+                    TextButton(onClick = { category = categorySuggestion.category }) {
+                        Text(
+                            "پیشنهاد دسته: " + categorySuggestion.category + " · " +
+                                (categorySuggestion.confidence * 100).toInt() + "٪",
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                quickCategoryOptions.chunked(3).forEach { group ->
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         group.forEach { option ->
                             TextButton(onClick = { category = option }) { Text(option, fontSize = 10.sp) }
@@ -205,7 +231,7 @@ fun EntryDialog(
                                 title = title.trim(),
                                 amount = parsed,
                                 isIncome = isIncome,
-                                category = category.trim().ifBlank { suggestedCategory ?: "متفرقه" },
+                                category = category.trim().ifBlank { "دسته‌بندی نشده" },
                                 createdAt = transactionDate,
                                 accountId = accountId,
                                 installmentPlanId = initial?.installmentPlanId,

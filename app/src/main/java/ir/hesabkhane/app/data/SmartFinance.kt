@@ -18,37 +18,11 @@ data class MarketPressureIndex(
 )
 
 object SmartFinanceEngine {
-    private val expenseRules = listOf(
-        listOf("سوپرمارکت", "خواربار", "مواد غذایی", "میوه", "لبنیات", "نان", "grocery", "supermarket") to "خواربار و مواد غذایی",
-        listOf("رستوران", "کافه", "فست فود", "غذا", "پیتزا", "اسنپ فود", "restaurant", "cafe") to "رستوران و غذا",
-        listOf("بنزین", "سوخت", "تاکسی", "اسنپ", "تپسی", "مترو", "اتوبوس", "پارکینگ", "کرایه", "fuel", "taxi") to "حمل‌ونقل",
-        listOf("داروخانه", "دارو", "دکتر", "پزشک", "درمان", "بیمارستان", "آزمایش", "clinic", "pharmacy") to "درمان و سلامت",
-        listOf("اجاره", "رهن", "شارژ ساختمان", "آپارتمان", "مسکن", "rent") to "مسکن",
-        listOf("برق", "آبونمان", "آب", "گاز", "قبض", "تلفن ثابت", "اینترنت", "شارژ موبایل", "همراه اول", "ایرانسل", "electricity", "internet") to "قبوض و ارتباطات",
-        listOf("لباس", "پوشاک", "کفش", "مانتو", "پیراهن", "clothing", "shoes") to "پوشاک",
-        listOf("کتاب", "دانشگاه", "مدرسه", "شهریه", "آموزش", "کلاس", "دوره", "course", "tuition") to "آموزش",
-        listOf("بیمه", "قسط", "وام", "بدهی", "کارمزد", "insurance", "loan") to "بدهی و کارمزد",
-        listOf("اشتراک", "نتفلیکس", "فیلیمو", "نماوا", "spotify", "subscription") to "اشتراک و سرگرمی",
-        listOf("خرید", "فروشگاه", "دیجی کالا", "لوازم", "خرید اینترنتی", "shopping", "store") to "خرید کالا"
-    )
+    fun suggestCategory(title: String, isIncome: Boolean): String? =
+        suggestCategoryDetails(title, isIncome)?.category
 
-    fun suggestCategory(title: String, isIncome: Boolean): String? {
-        val text = normalize(title)
-        if (text.isBlank()) return null
-        if (isIncome) {
-            return when {
-                listOf("حقوق", "دستمزد", "payroll", "salary").any { text.contains(normalize(it)) } -> "حقوق و دستمزد"
-                listOf("فروش", "فاکتور", "درآمد فروش", "sale").any { text.contains(normalize(it)) } -> "فروش"
-                listOf("سود", "بهره", "سود سرمایه", "dividend", "interest").any { text.contains(normalize(it)) } -> "سود و سرمایه‌گذاری"
-                listOf("هدیه", "پاداش", "عیدی", "gift", "bonus").any { text.contains(normalize(it)) } -> "هدیه و پاداش"
-                listOf("بازپرداخت", "برگشت", "استرداد", "refund").any { text.contains(normalize(it)) } -> "بازپرداخت"
-                else -> null
-            }
-        }
-        return expenseRules.firstOrNull { rule ->
-            rule.first.any { text.contains(normalize(it)) }
-        }?.second
-    }
+    fun suggestCategoryDetails(title: String, isIncome: Boolean): FinanceCategorySuggestion? =
+        IranianCategoryCatalog.suggest(title, isIncome)
 
     fun analyze(entries: List<FinanceEntry>, now: Long = System.currentTimeMillis()): List<SmartInsight> {
         val dayMillis = 86_400_000L
@@ -141,11 +115,6 @@ object SmartFinanceEngine {
         return MarketPressureIndex(score, usd, gold, average, label)
     }
 
-    private fun normalize(value: String): String = MoneyFormat.normalizeDigits(value)
-        .lowercase(Locale.ROOT)
-        .replace('ي', 'ی')
-        .replace('ك', 'ک')
-        .replace(Regex("[\\u200c\\u200f\\ufeff]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private fun normalize(value: String): String =
+        IranianCategoryCatalog.normalize(value)
 }

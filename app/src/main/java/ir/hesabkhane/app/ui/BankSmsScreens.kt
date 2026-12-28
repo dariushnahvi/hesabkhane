@@ -63,6 +63,7 @@ import ir.hesabkhane.app.data.BankSmsUnit
 import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.MoneyFormat
+import ir.hesabkhane.app.data.IranianCategoryCatalog
 import ir.hesabkhane.app.data.TransactionReconciliationEngine
 
 @Composable
@@ -817,6 +818,9 @@ private fun BankSmsReviewDialog(
     var selectedDirection by rememberSaveable(record.id) { mutableStateOf(record.direction) }
     var categoryText by rememberSaveable(record.id) { mutableStateOf(record.category.ifBlank { record.kind.label() }) }
     var descriptionText by rememberSaveable(record.id) { mutableStateOf(record.description) }
+    val categorySuggestion = remember(record.id, descriptionText, record.kind) {
+        if (record.kind == BankSmsKind.PURCHASE) IranianCategoryCatalog.suggest(descriptionText, false) else null
+    }
     val inferredBankId = banks.firstOrNull { it.id == record.bankId }?.id
         ?: banks.firstOrNull { it.bankName.equals(record.bankName, ignoreCase = true) }?.id.orEmpty()
     val previousLink = record.matchedBankAccountId?.let { id -> links.firstOrNull { it.id == id } }
@@ -1306,8 +1310,13 @@ private fun BankSmsReviewDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("دسته‌بندی تراکنش") },
-                    placeholder = { Text("مثلاً خوراک، خرید، حقوق یا انتقال") }
+                    placeholder = { Text("مثلاً خوراک، خرید یا حمل‌ونقل") }
                 )
+                if (categoryText == record.kind.label() && categorySuggestion != null) {
+                    TextButton(onClick = { categoryText = categorySuggestion.category }) {
+                        Text("پیشنهاد دسته: " + categorySuggestion.category, fontSize = 11.sp)
+                    }
+                }
                 OutlinedTextField(
                     value = descriptionText,
                     onValueChange = { descriptionText = it },

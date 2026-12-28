@@ -71,6 +71,7 @@ import ir.hesabkhane.app.data.AssetItem
 import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.IranianCategoryCatalog
 import ir.hesabkhane.app.data.MarketRate
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
@@ -754,6 +755,7 @@ fun TransactionsScreen(
         val matchesQuery = query.isBlank() ||
             entry.title.contains(query.trim(), ignoreCase = true) ||
             entry.category.contains(query.trim(), ignoreCase = true) ||
+            IranianCategoryCatalog.matchesCategorySearch(entry.category, query, entry.isIncome) ||
             entry.note.contains(query.trim(), ignoreCase = true)
         val matchesKind = kindFilter == "all" ||
             (kindFilter == "income" && entry.isIncome) ||
