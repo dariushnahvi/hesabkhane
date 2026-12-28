@@ -325,8 +325,9 @@ object IranianCategoryCatalog {
         val match = suggest(query, isIncome) ?: return false
         val suggested = normalize(match.category)
         val parent = normalize(match.parentCategory)
-        return selected == suggested || selected == parent ||
-            selected.startsWith(parent + " ") || selected.startsWith(parent + "/")
+        // Match the exact suggested subcategory (or a legacy parent-only category).
+        // Do not match every sibling subcategory just because it shares the same parent.
+        return selected == suggested || selected == parent
     }
 
     fun normalize(value: String): String {
