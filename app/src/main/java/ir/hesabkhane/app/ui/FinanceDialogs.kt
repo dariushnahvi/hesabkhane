@@ -148,7 +148,6 @@ fun EntryDialog(
     var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
     val categorySuggestion = SmartFinanceEngine.suggestCategoryDetails(title,isIncome)
-    val suggestedCategory = categorySuggestion?.category
     val quickCategoryOptions = (categories.distinct().take(4) + IranianCategoryCatalog.quickChoices(isIncome).take(4)).distinct()
     val validationMessage = when {
         title.isBlank() -> "عنوان تراکنش را وارد کن."
