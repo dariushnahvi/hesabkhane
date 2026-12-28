@@ -40,6 +40,17 @@ object IranianCategoryCatalog {
     private fun sub(id: String, name: String, vararg words: String) =
         FinanceSubcategory(id, name, words.map { FinanceCategoryAlias(it) })
 
+    private fun merchantSub(
+        id: String,
+        name: String,
+        contextTerms: List<String>,
+        vararg merchants: String
+    ) = FinanceSubcategory(
+        id, name, merchants.map {
+            FinanceCategoryAlias(it, confidence = 0.88, contextTerms = contextTerms, merchantSignal = true)
+        }
+    )
+
     private fun group(id: String, name: String, vararg children: FinanceSubcategory, type: String = EXPENSE) =
         FinanceCategoryGroup(id, name, type, children.toList())
 
@@ -55,6 +66,7 @@ object IranianCategoryCatalog {
         ),
         group("groceries", "خوراک و خرید روزانه",
             sub("supermarket", "سوپرمارکت و خواربار", "سوپرمارکت", "سوپر مارکت", "سوپر", "بقالی", "خواربار", "خواربارفروشی", "هایپرمارکت", "هایپر مارکت", "خرید روزانه", "خرید خونه", "خرید خانه", "مواد غذایی", "مواد خوراکی"),
+            merchantSub("supermarket_merchants", "سوپرمارکت و خواربار", listOf("خرید", "فروشگاه", "سوپر"), "افق کوروش", "جانبو", "هایپراستار", "شهروند", "رفاه"),
             sub("bread", "نان و نانوایی", "نان", "نون", "نانوایی", "سنگک", "بربری", "لواش", "تافتون", "نان فانتزی"),
             sub("fruit_vegetables", "میوه و سبزیجات", "میوه", "میوه فروشی", "میوه‌فروشی", "تره بار", "تره‌بار", "سبزی", "سبزی فروشی", "سبزی‌فروشی", "صیفی جات", "بارفروشی"),
             sub("meat_poultry", "گوشت و مرغ و ماهی", "قصابی", "گوشت", "گوشت قرمز", "مرغ", "مرغ فروشی", "مرغ‌فروشی", "پروتئینی", "ماهی", "ماهی فروشی", "ماهی‌فروشی", "میگو", "جگرکی"),
@@ -71,6 +83,7 @@ object IranianCategoryCatalog {
         ),
         group("transport", "رفت‌وآمد و حمل‌ونقل",
             sub("taxi", "تاکسی و تاکسی اینترنتی", "تاکسی", "کرایه تاکسی", "تاکسی اینترنتی", "آژانس", "اسنپ سفر", "سفر اسنپ", "تپسی سفر", "کرایه اسنپ", "کرایه تپسی"),
+            merchantSub("taxi_merchants", "تاکسی و تاکسی اینترنتی", listOf("سفر", "کرایه", "تاکسی", "مقصد"), "اسنپ", "تپسی", "ماکسیم"),
             sub("public_transport", "مترو و اتوبوس و حمل‌ونقل عمومی", "مترو", "اتوبوس", "بی آر تی", "بی‌آرتی", "BRT", "کارت بلیت", "کارت بلیط", "شارژ کارت مترو", "شارژ کارت بلیت", "تاکسی خطی", "ون", "مینی بوس"),
             sub("fuel", "سوخت", "بنزین", "بنزین زدن", "پمپ بنزین", "سوختگیری", "سوخت‌گیری", "گازوئیل", "گازوییل", "CNG", "سی ان جی", "جایگاه سوخت"),
             sub("vehicle_repair", "تعمیر و سرویس خودرو", "مکانیکی", "تعمیرگاه", "تعمیر ماشین", "تعمیر خودرو", "سرویس خودرو", "تعویض روغن", "جلوبندی", "باطری سازی", "باتری سازی", "پنچرگیری", "آپاراتی"),
@@ -279,9 +292,9 @@ object IranianCategoryCatalog {
                     if (alias.excludeTerms.any { containsPhrase(normalized, normalize(it)) }) continue
                     if (alias.contextTerms.isNotEmpty() &&
                         alias.contextTerms.none { containsPhrase(normalized, normalize(it)) }) continue
-                    val confidence = (alias.confidence +
-                        if (alias.contextTerms.isNotEmpty()) 0.05 else 0.0 -
-                        if (alias.merchantSignal) 0.25 else 0.0).coerceIn(0.0, 0.99)
+                    val contextBoost = if (alias.contextTerms.isNotEmpty()) 0.05 else 0.0
+                    val merchantPenalty = if (alias.merchantSignal) 0.15 else 0.0
+                    val confidence = (alias.confidence + contextBoost - merchantPenalty).coerceIn(0.0, 0.99)
                     val value = FinanceCategorySuggestion(
                         parent.name + " / " + child.name, parent.name, child.name, confidence, alias.text
                     )
