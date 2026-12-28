@@ -39,6 +39,7 @@ import ir.hesabkhane.app.data.FinanceAccount
 import ir.hesabkhane.app.data.DateDisplay
 import ir.hesabkhane.app.data.FinanceEntry
 import ir.hesabkhane.app.data.InstallmentPlan
+import ir.hesabkhane.app.data.IranianCategoryCatalog
 import ir.hesabkhane.app.data.MoneyFormat
 import ir.hesabkhane.app.data.SavingGoal
 import ir.hesabkhane.app.data.SmartFinanceEngine
@@ -143,7 +144,9 @@ fun EntryDialog(
     }
     var showDatePicker by rememberSaveable(initial?.id) { mutableStateOf(false) }
     val parsed = MoneyFormat.parseToman(amount)
-    val suggestedCategory = SmartFinanceEngine.suggestCategory(title,isIncome)
+    val categorySuggestion = SmartFinanceEngine.suggestCategoryDetails(title,isIncome)
+    val suggestedCategory = categorySuggestion?.category
+    val quickCategoryOptions = (categories.distinct().take(4) + IranianCategoryCatalog.quickChoices(isIncome).take(4)).distinct()
     val validationMessage = when {
         title.isBlank() -> "عنوان تراکنش را وارد کن."
         parsed == null -> "مبلغ را با رقم معتبر وارد کن."
@@ -180,12 +183,16 @@ fun EntryDialog(
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
                 OutlinedTextField(note, { note = it }, label = { Text("توضیحات") }, minLines = 2)
-                if (category.isBlank() && suggestedCategory != null) {
-                    TextButton(onClick = { category = suggestedCategory }) {
-                        Text("پیشنهاد هوشمند: " + suggestedCategory, fontSize = 11.sp)
+                if (category.isBlank() && categorySuggestion != null) {
+                    TextButton(onClick = { category = categorySuggestion.category }) {
+                        Text(
+                            "پیشنهاد دسته: " + categorySuggestion.category + " · " +
+                                (categorySuggestion.confidence * 100).toInt() + "٪",
+                            fontSize = 11.sp
+                        )
                     }
                 }
-                categories.distinct().take(6).chunked(3).forEach { group ->
+                quickCategoryOptions.chunked(3).forEach { group ->
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         group.forEach { option ->
                             TextButton(onClick = { category = option }) { Text(option, fontSize = 10.sp) }
@@ -205,7 +212,7 @@ fun EntryDialog(
                                 title = title.trim(),
                                 amount = parsed,
                                 isIncome = isIncome,
-                                category = category.trim().ifBlank { suggestedCategory ?: "متفرقه" },
+                                category = category.trim().ifBlank { "دسته‌بندی نشده" },
                                 createdAt = transactionDate,
                                 accountId = accountId,
                                 installmentPlanId = initial?.installmentPlanId,
