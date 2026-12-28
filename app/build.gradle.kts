@@ -39,8 +39,8 @@ android {
         applicationId = "ir.hesabkhane.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "1.7.0"
+        versionCode = 32
+        versionName = "1.8.0"
     }
 
     signingConfigs {
