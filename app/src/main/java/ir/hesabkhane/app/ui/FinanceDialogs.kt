@@ -1,12 +1,14 @@
 package ir.hesabkhane.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -139,6 +141,7 @@ fun EntryDialog(
     var accountId by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.accountId ?: accounts.firstOrNull()?.id.orEmpty())
     }
+    var showAllCategories by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var transactionDate by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.createdAt ?: System.currentTimeMillis())
     }
@@ -182,6 +185,23 @@ fun EntryDialog(
                     Text("تاریخ تراکنش: ${formatEntryDate(transactionDate)}")
                 }
                 OutlinedTextField(category, { category = it }, label = { Text("دسته‌بندی") }, singleLine = true)
+                Box {
+                    TextButton(onClick = { showAllCategories = true }) {
+                        Text("انتخاب از دسته‌ها و زیردسته‌های آماده", fontSize = 11.sp)
+                    }
+                    DropdownMenu(
+                        expanded = showAllCategories,
+                        onDismissRequest = { showAllCategories = false },
+                        modifier = Modifier.heightIn(max = 340.dp)
+                    ) {
+                        IranianCategoryCatalog.allOptions(isIncome).forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option, fontSize = 11.sp) },
+                                onClick = { category = option; showAllCategories = false }
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(note, { note = it }, label = { Text("توضیحات") }, minLines = 2)
                 if (category.isBlank() && categorySuggestion != null) {
                     TextButton(onClick = { category = categorySuggestion.category }) {
